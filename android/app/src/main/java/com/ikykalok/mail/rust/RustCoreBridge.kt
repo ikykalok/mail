@@ -1,11 +1,5 @@
 package com.ikykalok.mail.rust
 
-import uniffi.my_mail_core.computeCountdown as nativeComputeCountdown
-import uniffi.my_mail_core.extractOtpFromEmail as nativeExtractOtpFromEmail
-import uniffi.my_mail_core.hashCacheKey as nativeHashCacheKey
-import uniffi.my_mail_core.sanitizeHtml as nativeSanitizeHtml
-import uniffi.my_mail_core.scoreEmailMatch as nativeScoreEmailMatch
-
 data class RustOtpResult(
     val otpCode: String?,
     val verificationUrl: String?,
@@ -26,11 +20,11 @@ data class RustCountdown(
 )
 
 /**
- * Facade over the UniFFI-generated native Rust bindings (`libmy_mail_core.so`).
+ * Facade over the UniFFI-generated native Rust bindings (`com.ikykalok.mail.rust.my_mail_core.kt` + `libmy_mail_core.so`).
  */
 object RustCoreBridge {
     fun extractOtp(subject: String, textBody: String, htmlBody: String?): RustOtpResult {
-        val res = nativeExtractOtpFromEmail(subject, textBody, htmlBody)
+        val res = extractOtpFromEmail(subject, textBody, htmlBody)
         return RustOtpResult(
             otpCode = res.otpCode,
             verificationUrl = res.verificationUrl,
@@ -38,7 +32,7 @@ object RustCoreBridge {
     }
 
     fun sanitizeEmailHtml(html: String, allowExternalImages: Boolean): RustSanitizedHtml {
-        val res = nativeSanitizeHtml(html, allowExternalImages)
+        val res = sanitizeHtml(html, allowExternalImages)
         return RustSanitizedHtml(
             safeHtml = res.safeHtml,
             trackersBlocked = res.trackersBlocked.toInt(),
@@ -47,7 +41,7 @@ object RustCoreBridge {
     }
 
     fun countdown(expiresAtEpoch: Long, nowEpoch: Long = System.currentTimeMillis() / 1000L): RustCountdown {
-        val res = nativeComputeCountdown(expiresAtEpoch, nowEpoch)
+        val res = computeCountdown(expiresAtEpoch, nowEpoch)
         return RustCountdown(
             days = res.days.toInt(),
             hours = res.hours.toInt(),
@@ -58,7 +52,7 @@ object RustCoreBridge {
     }
 
     fun cacheKey(input: String): String {
-        return nativeHashCacheKey(input)
+        return hashCacheKey(input)
     }
 
     fun scoreEmail(
@@ -68,6 +62,6 @@ object RustCoreBridge {
         snippet: String,
         otpCode: String?,
     ): Int {
-        return nativeScoreEmailMatch(query, subject, sender, snippet, otpCode).toInt()
+        return scoreEmailMatch(query, subject, sender, snippet, otpCode).toInt()
     }
 }
