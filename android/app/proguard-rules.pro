@@ -7,3 +7,8 @@
 -keepattributes *Annotation*
 -dontwarn com.sun.jna.**
 -dontwarn kotlinx.serialization.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
