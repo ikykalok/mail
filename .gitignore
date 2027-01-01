@@ -1,0 +1,45 @@
+# Secrets & Local Environment (NEVER COMMIT)
+.local-secrets/
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Node / Web / Backend
+node_modules/
+dist/
+build/
+.wrangler/
+.vite/
+*.tsbuildinfo
+
+# Rust
+target/
+**/*.rs.bk
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release/
+android/app/src/main/jniLibs/
+android/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+.idea/
+*.iml
+captures/
+.cxx/
+.externalNativeBuild/
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log

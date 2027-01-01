@@ -1,0 +1,4 @@
+[bindings.kotlin]
+package_name = "com.ikykalok.mail.rust"
+cdylib_name = "my_mail_core"
+android = true

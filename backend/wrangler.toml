@@ -1,0 +1,25 @@
+name = "my-mail-api"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "my-mail-db"
+database_id = "PLACEHOLDER_D1_ID"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+EMAIL_DOMAIN = "itsalok.in"
+WEB_ORIGIN = "https://mail.itsalok.in"
+INACTIVITY_TTL_SECONDS = "604800"
+OTP_TTL_SECONDS = "432000"

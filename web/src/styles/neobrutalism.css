@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #FFFDF7;
+  --bg-surface: #FAF6EE;
+  --bg-card: #FFFFFF;
+  --ink: #111111;
+  --yellow: #FFE14D;
+  --pastel-yellow: #FFF3B0;
+  --lavender: #E8E0FF;
+  --sky: #9CE0EE;
+  --blush: #FFE0E6;
+  --coral: #F26A6A;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.neo-card {
+  background-color: #ffffff;
+  border: 2.5px solid #111111;
+  border-radius: 20px;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.neo-card-sm {
+  background-color: #ffffff;
+  border: 2px solid #111111;
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 #111111;
+}
+
+.neo-btn {
+  border: 2.5px solid #111111;
+  border-radius: 9999px;
+  box-shadow: 4px 4px 0 #111111;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.neo-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 #111111;
+}
+
+.neo-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #111111;
+}
+
+.neo-btn-sm {
+  border: 2px solid #111111;
+  border-radius: 9999px;
+  box-shadow: 3px 3px 0 #111111;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.neo-btn-sm:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #111111;
+}
+
+.neo-input {
+  background-color: #ffffff;
+  border: 2.5px solid #111111;
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 #111111;
+  outline: none;
+  transition: box-shadow 120ms ease;
+}
+
+.neo-input:focus {
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.neo-nav {
+  background-color: #ffffff;
+  border: 2.5px solid #111111;
+  border-radius: 9999px;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.onboarding-glow {
+  background: radial-gradient(
+    circle at 50% 62%,
+    rgba(255, 224, 214, 0.55) 0%,
+    rgba(255, 243, 216, 0.3) 34%,
+    rgba(255, 255, 255, 0) 68%
+  );
+}

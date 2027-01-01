@@ -1,0 +1,8 @@
+-keep class com.ikykalok.mail.rust.** { *; }
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.Structure { *; }
+-keepclassmembers class * extends com.sun.jna.Callback { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-dontwarn com.sun.jna.**
+-dontwarn kotlinx.serialization.**

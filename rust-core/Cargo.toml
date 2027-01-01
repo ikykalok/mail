@@ -1,0 +1,27 @@
+[package]
+name = "my_mail_core"
+version = "1.0.0"
+edition = "2021"
+description = "Native Rust engine for My Mail (OTP extraction, HTML sanitization, tracker blocking, local cache & crypto helpers)"
+
+[lib]
+name = "my_mail_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+ammonia = "4.0"
+hex = "0.4"
+once_cell = "1.20"
+regex = "1.11"
+sha2 = "0.10"
+uniffi = { version = "0.28.3", features = ["cli"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
