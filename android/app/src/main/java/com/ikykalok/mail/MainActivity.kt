@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,13 +34,14 @@ import com.ikykalok.mail.data.*
 import com.ikykalok.mail.notifications.MailSyncWorker
 import com.ikykalok.mail.notifications.NotificationHelper
 import com.ikykalok.mail.ui.components.MainTab
-import com.ikykalok.mail.ui.components.NeoAvatar
-import com.ikykalok.mail.ui.components.NeoBottomBar
-import com.ikykalok.mail.ui.components.NeoPill
+import com.ikykalok.mail.ui.components.PaperBottomBar
+import com.ikykalok.mail.ui.components.PaperGlowBackground
+import com.ikykalok.mail.ui.components.PastelAvatar
+import com.ikykalok.mail.ui.components.PastelPill
 import com.ikykalok.mail.ui.screens.*
 import com.ikykalok.mail.ui.theme.MyMailTheme
-import com.ikykalok.mail.ui.theme.NeoColors
-import com.ikykalok.mail.ui.theme.SpaceGroteskFont
+import com.ikykalok.mail.ui.theme.PaperColors
+import com.ikykalok.mail.ui.theme.PlusJakartaFont
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -125,7 +125,6 @@ private fun MyMailRoot(initialEmailId: String?) {
                 token = null
                 user = null
             } else {
-                // Offline fallback from Room cache
                 val dao = db.mailDao()
                 if (emails.isEmpty()) {
                     emails = dao.getAllEmails().map { it.toSummary() }
@@ -151,7 +150,6 @@ private fun MyMailRoot(initialEmailId: String?) {
         }
     }
 
-    // Foreground SSE Realtime Stream
     DisposableEffect(token, user?.id) {
         val currentToken = token
         val currentUser = user
@@ -214,10 +212,14 @@ private fun MyMailRoot(initialEmailId: String?) {
     val currentUser = user
     if (currentUser == null) {
         Box(
-            modifier = Modifier.fillMaxSize().background(NeoColors.CanvasCream),
+            modifier = Modifier.fillMaxSize().background(PaperColors.White),
             contentAlignment = Alignment.Center,
         ) {
-            NeoPill(text = "Loading @itsalok.in...", backgroundColor = NeoColors.AccentYellow)
+            PastelPill(
+                text = "Loading @itsalok.in...",
+                backgroundColor = PaperColors.Linen,
+                textColor = PaperColors.InkCharcoal,
+            )
         }
         return
     }
@@ -227,16 +229,18 @@ private fun MyMailRoot(initialEmailId: String?) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NeoColors.CanvasCream)
+            .background(PaperColors.White)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
+        PaperGlowBackground(centerYRatio = 0.14f)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            // Persistent Top User Bar (Image 1 Header)
+            // Minimal Stationery Top User Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -247,25 +251,26 @@ private fun MyMailRoot(initialEmailId: String?) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    NeoAvatar(seed = currentUser.email, size = 46.dp)
+                    PastelAvatar(name = currentUser.fullName, seed = currentUser.email, size = 44.dp)
                     Column {
                         Text(
                             text = currentUser.fullName,
-                            fontFamily = SpaceGroteskFont,
+                            fontFamily = PlusJakartaFont,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
+                            color = PaperColors.InkCharcoal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = currentUser.email,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NeoColors.MutedGray,
+                            fontWeight = FontWeight.Medium,
+                            color = PaperColors.Slate,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable {
-                                copyToClipboard(currentUser.email, "Copied ${currentUser.email}")
+                                copyToClipboard(currentUser.email, "Copied to clipboard")
                             },
                         )
                     }
@@ -275,26 +280,35 @@ private fun MyMailRoot(initialEmailId: String?) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NeoPill(text = "★ ${daysLeft}d left", backgroundColor = NeoColors.PastelSky)
+                    PastelPill(
+                        text = "${daysLeft}d active",
+                        backgroundColor = PaperColors.PastelMint,
+                        textColor = PaperColors.MintInk,
+                    )
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(NeoColors.AccentYellow)
-                            .border(2.dp, NeoColors.InkBlack, CircleShape)
+                            .background(PaperColors.SecondaryBtn)
+                            .border(1.dp, PaperColors.Hairline, CircleShape)
                             .clickable {
-                                copyToClipboard(currentUser.email, "Copied ${currentUser.email}")
+                                copyToClipboard(currentUser.email, "Copied to clipboard")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy Email", modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = "Copy Email",
+                            tint = PaperColors.InkCharcoal,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Box(modifier = Modifier.weight(1f).padding(bottom = if (selectedEmail == null) 78.dp else 0.dp)) {
+            Box(modifier = Modifier.weight(1f).padding(bottom = if (selectedEmail == null) 74.dp else 0.dp)) {
                 val detail = selectedEmail
                 if (detail != null) {
                     EmailDetailScreen(
@@ -324,6 +338,7 @@ private fun MyMailRoot(initialEmailId: String?) {
                     when (selectedTab) {
                         MainTab.INBOX -> InboxScreen(
                             emails = emails,
+                            userEmail = currentUser.email,
                             loading = loading,
                             filter = filter,
                             searchQuery = searchQuery,
@@ -339,6 +354,7 @@ private fun MyMailRoot(initialEmailId: String?) {
                                 }
                             },
                             onCopyOtp = { code -> copyToClipboard(code, "Copied OTP $code") },
+                            onCopyAddress = { copyToClipboard(currentUser.email, "Copied to clipboard") },
                             onToggleStar = { email ->
                                 scope.launch {
                                     val next = !email.isStarred
@@ -394,7 +410,7 @@ private fun MyMailRoot(initialEmailId: String?) {
                                 prefs.saveUser(res.user)
                                 user = res.user
                                 activityDays = res.activityDays
-                                Toast.makeText(context, "7-Day Activity Timer Reset!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "7-Day timer reset", Toast.LENGTH_SHORT).show()
                             },
                             onTestNotification = {
                                 val res = apiClient.testPush()
@@ -430,36 +446,8 @@ private fun MyMailRoot(initialEmailId: String?) {
             }
         }
 
-        // Floating Circular Yellow + FAB (Image 1)
         if (selectedEmail == null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 92.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .offset(x = 4.dp, y = 4.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.InkBlack),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.AccentYellow)
-                        .border(2.5.dp, NeoColors.InkBlack, CircleShape)
-                        .clickable {
-                            copyToClipboard(currentUser.email, "Copied ${currentUser.email}")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Copy Address", modifier = Modifier.size(28.dp))
-                }
-            }
-
-            NeoBottomBar(
+            PaperBottomBar(
                 selectedTab = selectedTab,
                 onSelect = {
                     selectedEmail = null

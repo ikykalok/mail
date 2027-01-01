@@ -1,11 +1,11 @@
 {
   "name": "My Mail",
   "short_name": "My Mail",
-  "description": "Instant, privacy-first @itsalok.in inbox & 5-day OTP vault",
+  "description": "Private, minimalist @itsalok.in inbox & 5-day OTP vault",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFFDF7",
-  "theme_color": "#FFE14D",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "orientation": "portrait",
   "icons": [
     {

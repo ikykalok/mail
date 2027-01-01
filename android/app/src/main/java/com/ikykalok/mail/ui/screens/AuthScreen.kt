@@ -1,7 +1,6 @@
 package com.ikykalok.mail.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -31,24 +33,21 @@ import androidx.compose.ui.unit.sp
 import com.ikykalok.mail.data.AuthResponse
 import com.ikykalok.mail.data.CheckUsernameResponse
 import com.ikykalok.mail.data.MailApiClient
-import com.ikykalok.mail.ui.components.NeoButton
-import com.ikykalok.mail.ui.components.NeoCard
-import com.ikykalok.mail.ui.components.NeoPill
-import com.ikykalok.mail.ui.theme.NeoColors
+import com.ikykalok.mail.ui.components.PaperCard
+import com.ikykalok.mail.ui.components.PaperGlowBackground
+import com.ikykalok.mail.ui.components.PaperPrimaryButton
+import com.ikykalok.mail.ui.components.PaperSecondaryButton
+import com.ikykalok.mail.ui.components.PastelPill
+import com.ikykalok.mail.ui.theme.CaveatFont
+import com.ikykalok.mail.ui.theme.PaperColors
 import com.ikykalok.mail.ui.theme.PlusJakartaFont
-import com.ikykalok.mail.ui.theme.SpaceGroteskFont
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val ADJECTIVES = listOf("swift", "sunny", "mint", "pixel", "nova", "crisp", "lucky", "bold", "clear")
+private val ADJECTIVES = listOf("swift", "sunny", "mint", "pixel", "nova", "crisp", "lucky", "calm", "clear")
 private val NOUNS = listOf("fox", "spark", "cloud", "owl", "wave", "pine", "star", "leaf", "kite")
 
-private fun randomHandle(): String {
-    val a = ADJECTIVES.random()
-    val n = NOUNS.random()
-    val num = (10..99).random()
-    return "$a.$n$num"
-}
+private fun randomHandle(): String = "${ADJECTIVES.random()}.${NOUNS.random()}${(10..99).random()}"
 
 @Composable
 fun AuthScreen(
@@ -86,82 +85,172 @@ fun AuthScreen(
         checking = false
     }
 
-    Column(
+    val strengthLevel = remember(password) {
+        if (password.isEmpty()) 0
+        else {
+            var s = 1
+            if (password.length >= 8) s++
+            if (password.any { it.isUpperCase() } && password.any { it.isDigit() }) s++
+            if (password.any { !it.isLetterOrDigit() }) s++
+            s
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NeoColors.CanvasCream)
+            .background(PaperColors.White)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.Center,
+            .navigationBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        PaperGlowBackground(centerYRatio = 0.18f)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            NeoPill(
-                text = "← Welcome",
-                backgroundColor = NeoColors.CardWhite,
-                onClick = onBackToOnboarding,
-            )
-            NeoPill(
-                text = "@itsalok.in",
-                backgroundColor = NeoColors.PastelLavender,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        NeoCard(contentPadding = 22.dp) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(NeoColors.PastelYellow)
-                    .border(2.dp, NeoColors.InkBlack, CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (isSignup) "INSTANT CUSTOM INBOX" else "WELCOME BACK",
-                    fontFamily = PlusJakartaFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                PaperSecondaryButton(
+                    text = "← Welcome",
+                    height = 38.dp,
+                    onClick = onBackToOnboarding,
                 )
+
+                Box(
+                    modifier = Modifier
+                        .rotate(-2f)
+                        .shadow(4.dp, RoundedCornerShape(6.dp), ambientColor = Color(0x1418181B), spotColor = Color(0x1418181B))
+                        .background(PaperColors.ButterYellow, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = "Ready in 10 seconds ✨",
+                        fontFamily = CaveatFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = PaperColors.InkCharcoal,
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            Text(
-                text = if (isSignup) "Claim your @itsalok.in" else "Login to My Mail",
-                fontFamily = SpaceGroteskFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                color = NeoColors.InkBlack,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (isSignup) {
-                    "Receive-only inbox & 5-day smart OTP vault. Free forever."
-                } else {
-                    "Access your @itsalok.in inbox and reset your 7-day timer."
-                },
-                fontFamily = PlusJakartaFont,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = NeoColors.MutedGray,
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            if (isSignup) {
-                FieldLabel("FULL NAME")
-                NeoTextField(
-                    value = fullName,
-                    onValueChange = { fullName = it },
-                    placeholder = "Alok Sharma",
-                    leadingIcon = { Icon(Icons.Outlined.Person, null, modifier = Modifier.size(20.dp)) },
+            PaperCard(contentPadding = 24.dp) {
+                PastelPill(
+                    text = if (isSignup) "@itsalok.in inbox" else "Welcome back",
+                    backgroundColor = PaperColors.PastelLavender,
+                    textColor = PaperColors.LavenderInk,
                 )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = if (isSignup) "Claim your @itsalok.in" else "Sign in to My Mail",
+                    fontFamily = PlusJakartaFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 25.sp,
+                    letterSpacing = (-0.5).sp,
+                    color = PaperColors.InkCharcoal,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (isSignup) {
+                        "Receive-only inbox with a 5-day smart OTP vault."
+                    } else {
+                        "Access your @itsalok.in inbox and reset your 7-day clock."
+                    },
+                    fontFamily = PlusJakartaFont,
+                    fontSize = 13.sp,
+                    color = PaperColors.Slate,
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                if (isSignup) {
+                    FieldLabel("Full Name")
+                    PaperTextField(
+                        value = fullName,
+                        onValueChange = { fullName = it },
+                        placeholder = "Alok Sharma",
+                        leadingIcon = { Icon(Icons.Outlined.Person, null, tint = PaperColors.Slate, modifier = Modifier.size(18.dp)) },
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FieldLabel("Desired Username")
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(PaperColors.Linen)
+                                .clickable { username = randomHandle() }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "Random",
+                                fontFamily = PlusJakartaFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = PaperColors.InkCharcoal,
+                            )
+                        }
+                    }
+
+                    PaperTextField(
+                        value = username,
+                        onValueChange = { username = it.lowercase().replace(" ", "") },
+                        placeholder = "yourname",
+                        leadingIcon = { Icon(Icons.Outlined.Email, null, tint = PaperColors.Slate, modifier = Modifier.size(18.dp)) },
+                        trailingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PaperColors.PastelLavender)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = "@itsalok.in",
+                                    fontFamily = PlusJakartaFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = PaperColors.LavenderInk,
+                                )
+                            }
+                        },
+                    )
+
+                    if (checking) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Checking availability...", fontSize = 12.sp, color = PaperColors.MutedGray)
+                    } else if (availability != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val avail = availability!!
+                        PastelPill(
+                            text = if (avail.available) "Available (${avail.email})" else (avail.reason ?: "Taken — try another"),
+                            backgroundColor = if (avail.available) PaperColors.PastelMint else PaperColors.PastelBlush,
+                            textColor = if (avail.available) PaperColors.MintInk else PaperColors.BlushInk,
+                        )
+                    }
+                } else {
+                    FieldLabel("Username or Email")
+                    PaperTextField(
+                        value = identifier,
+                        onValueChange = { identifier = it },
+                        placeholder = "yourname or yourname@itsalok.in",
+                        leadingIcon = { Icon(Icons.Outlined.Email, null, tint = PaperColors.Slate, modifier = Modifier.size(18.dp)) },
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -170,193 +259,131 @@ fun AuthScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FieldLabel("DESIRED EMAIL USERNAME")
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(NeoColors.PastelYellow)
-                            .border(1.5.dp, NeoColors.InkBlack, CircleShape)
-                            .clickable { username = randomHandle() }
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = "Random",
-                            fontFamily = PlusJakartaFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                        )
+                    FieldLabel("Password")
+                    if (isSignup && password.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            (1..4).forEach { step ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (strengthLevel >= step) PaperColors.InkCharcoal else PaperColors.Hairline),
+                                )
+                            }
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                NeoTextField(
-                    value = username,
-                    onValueChange = { username = it.lowercase().replace(" ", "") },
-                    placeholder = "yourname",
-                    leadingIcon = { Icon(Icons.Outlined.Email, null, modifier = Modifier.size(20.dp)) },
+                PaperTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = "Minimum 6 characters",
+                    isPassword = !showPassword,
+                    leadingIcon = { Icon(Icons.Outlined.Lock, null, tint = PaperColors.Slate, modifier = Modifier.size(18.dp)) },
                     trailingContent = {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NeoColors.AccentYellow)
-                                .border(2.dp, NeoColors.InkBlack, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = "@itsalok.in",
-                                fontFamily = PlusJakartaFont,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                        IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = "Toggle password",
+                                tint = PaperColors.Slate,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     },
                 )
 
-                if (checking) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Checking availability...", fontSize = 12.sp, color = NeoColors.MutedGray)
-                } else if (availability != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val avail = availability!!
+                if (isSignup) {
+                    Spacer(modifier = Modifier.height(14.dp))
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (avail.available) NeoColors.PastelSky else NeoColors.PastelBlush)
-                            .border(2.dp, NeoColors.InkBlack, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PaperColors.ButterYellow.copy(alpha = 0.7f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = if (avail.available) {
-                                "Available! (${avail.email})"
-                            } else {
-                                avail.reason ?: "Taken — try another"
-                            },
+                            text = "Inactive accounts auto-reset after 7 days • OTPs auto-clear after 5 days.",
+                            fontFamily = PlusJakartaFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = PaperColors.ButterInk,
+                        )
+                    }
+                }
+
+                if (errorMsg != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PaperColors.PastelBlush)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = errorMsg!!,
                             fontFamily = PlusJakartaFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
+                            color = PaperColors.BlushInk,
                         )
                     }
                 }
-            } else {
-                FieldLabel("USERNAME OR EMAIL")
-                NeoTextField(
-                    value = identifier,
-                    onValueChange = { identifier = it },
-                    placeholder = "yourname or yourname@itsalok.in",
-                    leadingIcon = { Icon(Icons.Outlined.Email, null, modifier = Modifier.size(20.dp)) },
-                )
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-            FieldLabel("PASSWORD")
-            NeoTextField(
-                value = password,
-                onValueChange = { password = it },
-                placeholder = "Minimum 6 characters",
-                isPassword = !showPassword,
-                leadingIcon = { Icon(Icons.Outlined.Lock, null, modifier = Modifier.size(20.dp)) },
-                trailingContent = {
-                    IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = "Toggle password",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                },
-            )
-
-            if (isSignup) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(NeoColors.SurfaceWarm)
-                        .border(2.dp, NeoColors.InkBlack, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = "Inactive accounts auto-reset after 7 days. OTPs auto-expire in 5 days.",
-                        fontFamily = PlusJakartaFont,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-
-            if (errorMsg != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(NeoColors.PastelBlush)
-                        .border(2.dp, NeoColors.InkBlack, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = errorMsg!!,
-                        fontFamily = PlusJakartaFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            NeoButton(
-                text = when {
-                    submitting && isSignup -> "Creating Inbox..."
-                    submitting -> "Signing In..."
-                    isSignup -> "Create My Mail"
-                    else -> "Login to Inbox"
-                },
-                enabled = !submitting,
-                onClick = {
-                    errorMsg = null
-                    submitting = true
-                    scope.launch {
-                        runCatching {
-                            if (isSignup) {
-                                apiClient.signup(fullName, username, password)
-                            } else {
-                                apiClient.login(identifier, password)
-                            }
-                        }.onSuccess { res ->
-                            submitting = false
-                            onAuthSuccess(res)
-                        }.onFailure { err ->
-                            submitting = false
-                            errorMsg = err.message ?: "Request failed."
-                        }
-                    }
-                },
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = if (isSignup) "Already have an account? " else "New here? ",
-                    fontSize = 13.sp,
-                    color = NeoColors.MutedGray,
-                )
-                Text(
-                    text = if (isSignup) "Login" else "Create Account",
-                    fontFamily = PlusJakartaFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable {
+                PaperPrimaryButton(
+                    text = when {
+                        submitting && isSignup -> "Creating Inbox..."
+                        submitting -> "Signing In..."
+                        isSignup -> "Create My Mail"
+                        else -> "Login to Inbox"
+                    },
+                    enabled = !submitting,
+                    onClick = {
                         errorMsg = null
-                        isSignup = !isSignup
+                        submitting = true
+                        scope.launch {
+                            runCatching {
+                                if (isSignup) {
+                                    apiClient.signup(fullName, username, password)
+                                } else {
+                                    apiClient.login(identifier, password)
+                                }
+                            }.onSuccess { res ->
+                                submitting = false
+                                onAuthSuccess(res)
+                            }.onFailure { err ->
+                                submitting = false
+                                errorMsg = err.message ?: "Request failed."
+                            }
+                        }
                     },
                 )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = if (isSignup) "Already have an account? " else "New here? ",
+                        fontSize = 13.sp,
+                        color = PaperColors.Slate,
+                    )
+                    Text(
+                        text = if (isSignup) "Login" else "Create Account",
+                        fontFamily = PlusJakartaFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textDecoration = TextDecoration.Underline,
+                        color = PaperColors.InkCharcoal,
+                        modifier = Modifier.clickable {
+                            errorMsg = null
+                            isSignup = !isSignup
+                        },
+                    )
+                }
             }
         }
     }
@@ -368,14 +395,14 @@ private fun FieldLabel(text: String) {
         text = text,
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
-        color = NeoColors.InkBlack,
+        fontSize = 12.sp,
+        color = PaperColors.Slate,
         modifier = Modifier.padding(bottom = 6.dp),
     )
 }
 
 @Composable
-private fun NeoTextField(
+private fun PaperTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -383,53 +410,42 @@ private fun NeoTextField(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
-    Box {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .offset(x = 3.dp, y = 3.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(NeoColors.InkBlack),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(NeoColors.CardWhite)
-                .border(2.5.dp, NeoColors.InkBlack, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            leadingIcon?.invoke()
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        fontFamily = PlusJakartaFont,
-                        fontSize = 14.sp,
-                        color = NeoColors.MutedGray,
-                    )
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontFamily = PlusJakartaFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = NeoColors.InkBlack,
-                    ),
-                    cursorBrush = SolidColor(NeoColors.InkBlack),
-                    visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = if (isPassword) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
-                    modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(PaperColors.Linen)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        leadingIcon?.invoke()
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontFamily = PlusJakartaFont,
+                    fontSize = 14.sp,
+                    color = PaperColors.MutedGray,
                 )
             }
-            trailingContent?.invoke()
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontFamily = PlusJakartaFont,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = PaperColors.InkCharcoal,
+                ),
+                cursorBrush = SolidColor(PaperColors.InkCharcoal),
+                visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = if (isPassword) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+        trailingContent?.invoke()
     }
 }

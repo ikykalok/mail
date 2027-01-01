@@ -185,5 +185,6 @@ jobs:
           name: ${{ steps.meta.outputs.release_title }}
           body_path: release_notes.md
           files: dist/${{ steps.meta.outputs.apk_filename }}
+          overwrite_files: true
           draft: false
           prerelease: false

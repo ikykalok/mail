@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Copy, Inbox, KeyRound, Plus } from 'lucide-react';
+import { BarChart3, Copy, Inbox, KeyRound } from 'lucide-react';
 import {
   api,
   EmailDetail,
@@ -16,7 +16,7 @@ import {
   requestBrowserNotifications,
   showIncomingEmailNotification,
 } from './lib/notifications';
-import { NeoAvatar, NeoToast } from './components/neo/NeoPrimitives';
+import { PaperToast, PastelAvatar } from './components/PaperPrimitives';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { InboxTab } from './components/InboxTab';
@@ -123,7 +123,11 @@ export function App() {
         trackersBlocked: s.trackersBlocked + incoming.trackersBlocked,
       }));
       showIncomingEmailNotification(incoming.fromName, incoming.subject, incoming.otpCode);
-      showToast(incoming.otpCode ? `New OTP ${incoming.otpCode} from ${incoming.fromName}` : `New mail from ${incoming.fromName}`);
+      showToast(
+        incoming.otpCode
+          ? `New OTP ${incoming.otpCode} from ${incoming.fromName}`
+          : `New mail from ${incoming.fromName}`,
+      );
     });
     return close;
   }, [token, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -153,15 +157,18 @@ export function App() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#FFFDF7] flex items-center justify-center">
-        <div className="neo-card px-6 py-4 bg-[#FFE14D] font-display font-bold text-base">
+      <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center">
+        <div className="paper-card px-6 py-4 text-sm font-semibold text-[#18181B]">
           Loading your @itsalok.in inbox...
         </div>
       </div>
     );
   }
 
-  const remainingDays = Math.max(0, Math.ceil((user.expiresAt - Math.floor(Date.now() / 1000)) / 86400));
+  const remainingDays = Math.max(
+    1,
+    Math.ceil((user.expiresAt - Math.floor(Date.now() / 1000)) / 86400),
+  );
 
   const openEmail = async (id: string) => {
     try {
@@ -174,20 +181,22 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFDF7] flex justify-center pb-28">
-      <NeoToast message={toast} />
+    <div className="min-h-screen bg-[#FFFFFF] paper-glow-top flex justify-center pb-28">
+      <PaperToast message={toast} />
 
-      <div className="w-full max-w-[480px] px-4 pt-5">
-        {/* Persistent Top User Bar (Image 1 Header) */}
-        <header className="flex items-center justify-between gap-2 mb-5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <NeoAvatar seed={user.email} size={46} />
+      <div className="w-full max-w-[980px] px-4 sm:px-6 pt-5">
+        {/* Consistent Minimal Stationery Top Header Bar */}
+        <header className="flex items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <PastelAvatar name={user.fullName} seed={user.email} size={44} />
             <div className="min-w-0">
-              <p className="font-display font-bold text-base leading-tight truncate">{user.fullName}</p>
+              <p className="font-display font-bold text-base text-[#18181B] leading-tight truncate">
+                {user.fullName}
+              </p>
               <button
                 type="button"
-                onClick={() => copyText(user.email, `Copied ${user.email}`)}
-                className="text-xs font-bold text-[#52525B] hover:text-[#111111] truncate text-left"
+                onClick={() => copyText(user.email, 'Copied to clipboard')}
+                className="text-xs font-medium text-[#6E6E77] hover:text-[#18181B] truncate text-left"
               >
                 {user.email}
               </button>
@@ -195,46 +204,28 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="px-3 py-1 bg-[#9CE0EE] border-2 border-[#111111] rounded-full text-xs font-bold shadow-[2px_2px_0_#111111]">
-              ★ {remainingDays}d left
+            <span className="px-3 py-1.5 bg-[#E8F8EF] text-[#14532D] rounded-full text-xs font-semibold">
+              {remainingDays}d active
             </span>
             <button
               type="button"
-              onClick={() => copyText(user.email, `Copied ${user.email}`)}
+              onClick={() => copyText(user.email, 'Copied to clipboard')}
               aria-label="Copy email address"
-              className="w-9 h-9 rounded-full bg-[#FFE14D] border-2 border-[#111111] shadow-[2px_2px_0_#111111] flex items-center justify-center"
+              className="w-9 h-9 paper-btn-secondary flex items-center justify-center"
             >
-              <Copy className="w-4 h-4 stroke-[2.4]" />
+              <Copy className="w-4 h-4 text-[#18181B]" />
             </button>
           </div>
         </header>
 
-        {/* Main Content */}
-        {selectedEmail ? (
-          <EmailViewer
-            email={selectedEmail}
-            onBack={() => setSelectedEmail(null)}
-            onCopyOtp={(code) => copyText(code, `Copied OTP ${code}`)}
-            onToggleStar={async () => {
-              const next = !selectedEmail.isStarred;
-              await api.patchEmail(selectedEmail.id, { isStarred: next });
-              setSelectedEmail({ ...selectedEmail, isStarred: next });
-              setEmails((prev) =>
-                prev.map((e) => (e.id === selectedEmail.id ? { ...e, isStarred: next } : e)),
-              );
-            }}
-            onDelete={async () => {
-              await api.deleteEmail(selectedEmail.id);
-              setEmails((prev) => prev.filter((e) => e.id !== selectedEmail.id));
-              setSelectedEmail(null);
-              showToast('Email deleted');
-            }}
-          />
-        ) : (
-          <>
-            {tab === 'inbox' && (
+        {/* Responsive Desktop Split for Inbox / Mobile Single View */}
+        {tab === 'inbox' && (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div className={`${selectedEmail ? 'hidden md:block md:col-span-5' : 'col-span-12 md:col-span-6 lg:col-span-5'}`}>
               <InboxTab
                 emails={emails}
+                userEmail={user.email}
+                selectedId={selectedEmail?.id || null}
                 loading={loadingInbox}
                 filter={filter}
                 searchQuery={searchQuery}
@@ -243,6 +234,7 @@ export function App() {
                 onRefresh={loadWorkspace}
                 onOpenEmail={openEmail}
                 onCopyOtp={(code) => copyText(code, `Copied OTP ${code}`)}
+                onCopyAddress={() => copyText(user.email, 'Copied to clipboard')}
                 onToggleStar={async (email) => {
                   const next = !email.isStarred;
                   await api.patchEmail(email.id, { isStarred: next });
@@ -260,82 +252,113 @@ export function App() {
                 onDeleteEmail={async (id) => {
                   await api.deleteEmail(id);
                   setEmails((prev) => prev.filter((e) => e.id !== id));
+                  if (selectedEmail?.id === id) setSelectedEmail(null);
                   showToast('Email deleted');
                 }}
               />
-            )}
+            </div>
 
-            {tab === 'otps' && (
-              <OtpVaultTab
-                otps={otps}
-                onCopyOtp={(code) => copyText(code, `Copied OTP ${code}`)}
-                onOpenEmail={openEmail}
-                onDeleteOtp={async (id) => {
-                  await api.deleteOtp(id);
-                  setOtps((prev) => prev.filter((o) => o.id !== id));
-                  showToast('OTP removed');
-                }}
-              />
-            )}
+            <div className={`${selectedEmail ? 'col-span-12 md:col-span-7' : 'hidden md:block md:col-span-6 lg:col-span-7'}`}>
+              {selectedEmail ? (
+                <EmailViewer
+                  email={selectedEmail}
+                  onBack={() => setSelectedEmail(null)}
+                  onCopyOtp={(code) => copyText(code, `Copied OTP ${code}`)}
+                  onToggleStar={async () => {
+                    const next = !selectedEmail.isStarred;
+                    await api.patchEmail(selectedEmail.id, { isStarred: next });
+                    setSelectedEmail({ ...selectedEmail, isStarred: next });
+                    setEmails((prev) =>
+                      prev.map((e) => (e.id === selectedEmail.id ? { ...e, isStarred: next } : e)),
+                    );
+                  }}
+                  onDelete={async () => {
+                    await api.deleteEmail(selectedEmail.id);
+                    setEmails((prev) => prev.filter((e) => e.id !== selectedEmail.id));
+                    setSelectedEmail(null);
+                    showToast('Email deleted');
+                  }}
+                />
+              ) : (
+                <div className="paper-card-soft p-12 text-center paper-glow">
+                  <div className="inline-block px-5 py-3 bg-[#F7F4F0] -rotate-2 rounded-md mb-3">
+                    <p className="font-hand font-semibold text-2xl text-[#18181B]">
+                      Select an email to read
+                    </p>
+                  </div>
+                  <p className="text-xs text-[#6E6E77]">
+                    Tracking pixels are stripped automatically before rendering.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
-            {tab === 'status' && (
-              <StatusTab
-                user={user}
-                stats={stats}
-                activityDays={activityDays}
-                onHeartbeat={async () => {
-                  const res = await api.heartbeat();
-                  setUser(res.user);
-                  setActivityDays(res.activityDays);
-                  showToast('7-Day Activity Timer Reset!');
-                }}
-                onTestNotification={async () => {
-                  const perm = await requestBrowserNotifications();
-                  const res = await api.testPush();
-                  if (perm === 'granted') {
-                    await showIncomingEmailNotification('My Mail Test Alert', 'Instant alerts are active!', res.sampleOtp);
-                    showToast('Test notification sent!');
-                  } else {
-                    showToast('Browser notifications blocked by permission');
-                  }
-                }}
-                onDeleteAccount={async () => {
-                  await api.deleteAccount();
-                  setStoredToken(null);
-                  setToken(null);
-                  setUser(null);
-                  showToast('Account deleted and @itsalok.in handle released');
-                }}
-                onLogout={async () => {
-                  await api.logout().catch(() => {});
-                  setStoredToken(null);
-                  setToken(null);
-                  setUser(null);
-                }}
-              />
-            )}
-          </>
+        {tab === 'otps' && (
+          <OtpVaultTab
+            otps={otps}
+            onCopyOtp={(code) => copyText(code, `Copied OTP ${code}`)}
+            onOpenEmail={async (emailId) => {
+              setTab('inbox');
+              await openEmail(emailId);
+            }}
+            onDeleteOtp={async (id) => {
+              await api.deleteOtp(id);
+              setOtps((prev) => prev.filter((o) => o.id !== id));
+              showToast('OTP removed');
+            }}
+          />
+        )}
+
+        {tab === 'status' && (
+          <StatusTab
+            user={user}
+            stats={stats}
+            activityDays={activityDays}
+            onHeartbeat={async () => {
+              const res = await api.heartbeat();
+              setUser(res.user);
+              setActivityDays(res.activityDays);
+              showToast('7-Day timer reset');
+            }}
+            onTestNotification={async () => {
+              const perm = await requestBrowserNotifications();
+              const res = await api.testPush();
+              if (perm === 'granted') {
+                await showIncomingEmailNotification(
+                  'My Mail Test Alert',
+                  'Instant alerts are active!',
+                  res.sampleOtp,
+                );
+                showToast('Test notification sent');
+              } else {
+                showToast('Browser notifications blocked');
+              }
+            }}
+            onDeleteAccount={async () => {
+              await api.deleteAccount();
+              setStoredToken(null);
+              setToken(null);
+              setUser(null);
+              showToast('Account wiped and handle released');
+            }}
+            onLogout={async () => {
+              await api.logout().catch(() => {});
+              setStoredToken(null);
+              setToken(null);
+              setUser(null);
+            }}
+          />
         )}
       </div>
 
-      {/* Floating Circular Yellow + Action Button (Image 1) */}
-      {!selectedEmail && (
-        <button
-          type="button"
-          onClick={() => copyText(user.email, `Copied ${user.email}`)}
-          aria-label="Quick copy email"
-          className="fixed bottom-24 right-5 md:right-[calc(50%-220px)] z-30 w-14 h-14 rounded-full bg-[#FFE14D] border-[2.5px] border-[#111111] shadow-[4px_4px_0_#111111] flex items-center justify-center active:translate-x-[2px] active:translate-y-[2px] active:shadow-[1px_1px_0_#111111] transition-all"
-        >
-          <Plus className="w-7 h-7 stroke-[2.6]" />
-        </button>
-      )}
-
-      {/* Floating Bottom Pill Navigation Bar (Image 1) */}
-      <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[448px] neo-nav px-3 py-2 flex items-center justify-around">
+      {/* Floating Minimal Bottom Pill Navigation Bar */}
+      <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[380px] paper-nav px-2.5 py-2 flex items-center justify-around">
         {[
           { id: 'inbox' as const, label: 'Inbox', icon: Inbox },
           { id: 'otps' as const, label: 'OTPs', icon: KeyRound },
-          { id: 'status' as const, label: 'Status', icon: Activity },
+          { id: 'status' as const, label: 'Status', icon: BarChart3 },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -347,11 +370,13 @@ export function App() {
                 setSelectedEmail(null);
                 setTab(item.id);
               }}
-              className={`relative px-4 py-2 rounded-full inline-flex items-center gap-1.5 text-sm font-bold transition-colors ${
-                active ? 'bg-[#FFE14D] border-2 border-[#111111]' : 'text-[#111111] hover:bg-[#FAF6EE]'
+              className={`px-4 py-2 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? 'bg-[#ECE6FF] text-[#18181B]'
+                  : 'text-[#8E8E96] hover:text-[#18181B]'
               }`}
             >
-              <Icon className="w-4 h-4 stroke-[2.3]" />
+              <Icon className="w-4 h-4 stroke-[1.8]" />
               <span>{item.label}</span>
             </button>
           );

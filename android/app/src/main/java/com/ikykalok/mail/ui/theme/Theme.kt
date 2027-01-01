@@ -12,28 +12,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.ikykalok.mail.R
 
-object NeoColors {
-    val CanvasCream = Color(0xFFFFFDF7)
-    val SurfaceWarm = Color(0xFFFAF6EE)
-    val CardWhite = Color(0xFFFFFFFF)
-    val InkBlack = Color(0xFF111111)
-    val InkCharcoal = Color(0xFF18181B)
-    val MutedGray = Color(0xFF71717A)
-    val AccentYellow = Color(0xFFFFE14D)
-    val PastelYellow = Color(0xFFFFF3B0)
-    val PastelOffWhite = Color(0xFFF7F4F0)
-    val PastelLavender = Color(0xFFE8E0FF)
-    val NoteLavender = Color(0xFFEBE5FF)
-    val PastelSky = Color(0xFF9CE0EE)
-    val PastelBlush = Color(0xFFFFE0E6)
-    val NotePink = Color(0xFFFFE4E6)
-    val CoralAccent = Color(0xFFF26A6A)
-    val PinRed = Color(0xFFE13C3C)
-}
+object PaperColors {
+    val White = Color(0xFFFFFFFF)
+    val WarmPaper = Color(0xFFFCFAF8)
+    val Linen = Color(0xFFF7F4F0)
+    val SecondaryBtn = Color(0xFFF5F3EF)
+    val Hairline = Color(0xFFECE8E2)
+    val Divider = Color(0xFFF1EFEA)
 
-val SpaceGroteskFont = FontFamily(
-    Font(R.font.space_grotesk_bold, FontWeight.Bold),
-)
+    val InkCharcoal = Color(0xFF18181B)
+    val Slate = Color(0xFF6E6E77)
+    val MutedGray = Color(0xFF9A9AA3)
+
+    val ButterYellow = Color(0xFFFFF4B8)
+    val ButterInk = Color(0xFF5C4B00)
+    val PastelLavender = Color(0xFFECE6FF)
+    val LavenderInk = Color(0xFF3F2D85)
+    val PastelBlush = Color(0xFFFFE4E6)
+    val BlushInk = Color(0xFF881337)
+    val PastelMint = Color(0xFFE8F8EF)
+    val MintInk = Color(0xFF14532D)
+
+    val CoralDot = Color(0xFFF26A6A)
+    val PinRed = Color(0xFFE13C3C)
+    val StarYellow = Color(0xFFF5B700)
+}
 
 val PlusJakartaFont = FontFamily(
     Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
@@ -49,50 +52,52 @@ val JetBrainsMonoFont = FontFamily(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = NeoColors.AccentYellow,
-    onPrimary = NeoColors.InkBlack,
-    secondary = NeoColors.PastelLavender,
-    onSecondary = NeoColors.InkBlack,
-    background = NeoColors.CanvasCream,
-    onBackground = NeoColors.InkBlack,
-    surface = NeoColors.CardWhite,
-    onSurface = NeoColors.InkBlack,
+    primary = PaperColors.InkCharcoal,
+    onPrimary = PaperColors.White,
+    secondary = PaperColors.PastelLavender,
+    onSecondary = PaperColors.InkCharcoal,
+    background = PaperColors.White,
+    onBackground = PaperColors.InkCharcoal,
+    surface = PaperColors.White,
+    onSurface = PaperColors.InkCharcoal,
 )
 
-private val NeoTypography = Typography(
+private val PaperTypography = Typography(
     headlineLarge = TextStyle(
-        fontFamily = SpaceGroteskFont,
+        fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        color = NeoColors.InkBlack,
+        fontSize = 27.sp,
+        lineHeight = 33.sp,
+        letterSpacing = (-0.5).sp,
+        color = PaperColors.InkCharcoal,
     ),
     headlineSmall = TextStyle(
-        fontFamily = SpaceGroteskFont,
+        fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        color = NeoColors.InkBlack,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.3).sp,
+        color = PaperColors.InkCharcoal,
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        color = NeoColors.InkBlack,
+        color = PaperColors.InkCharcoal,
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        color = NeoColors.InkBlack,
+        color = PaperColors.Slate,
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
-        color = NeoColors.InkBlack,
+        color = PaperColors.InkCharcoal,
     ),
 )
 
@@ -100,7 +105,7 @@ private val NeoTypography = Typography(
 fun MyMailTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = LightColorScheme,
-        typography = NeoTypography,
+        typography = PaperTypography,
         content = content,
     )
 }

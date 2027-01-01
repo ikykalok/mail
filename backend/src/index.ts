@@ -20,17 +20,34 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
     if (request.method.toUpperCase() === 'GET' && (path === '/api/v1/health' || path === '/health')) {
-      return jsonResponse(
-        {
-          ok: true,
-          service: 'my-mail-api',
-          domain: env.EMAIL_DOMAIN,
-          timestamp: Math.floor(Date.now() / 1000),
-        },
-        200,
-        request,
-        env,
-      );
+      try {
+        const row = await env.DB.prepare('SELECT 1 AS ok').first<{ ok: number }>();
+        return jsonResponse(
+          {
+            ok: row?.ok === 1,
+            d1: 'connected',
+            service: 'my-mail-api',
+            domain: env.EMAIL_DOMAIN,
+            timestamp: Math.floor(Date.now() / 1000),
+          },
+          200,
+          request,
+          env,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'D1 error';
+        return jsonResponse(
+          {
+            ok: false,
+            d1: 'error',
+            error: msg,
+            service: 'my-mail-api',
+          },
+          500,
+          request,
+          env,
+        );
+      }
     }
 
     try {

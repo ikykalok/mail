@@ -69,6 +69,8 @@ export function corsHeaders(request: Request, env: Env): HeadersInit {
   const allowedOrigin =
     origin === env.WEB_ORIGIN ||
     origin === 'https://itsalok.in' ||
+    origin === 'https://my-mail-web.pages.dev' ||
+    /^https:\/\/[a-z0-9-]+\.my-mail-web\.pages\.dev$/.test(origin) ||
     origin.startsWith('http://localhost:') ||
     origin.startsWith('http://127.0.0.1:')
       ? origin

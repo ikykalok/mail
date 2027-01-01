@@ -1,5 +1,6 @@
 package com.ikykalok.mail.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,24 +24,32 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ikykalok.mail.data.EmailSummary
-import com.ikykalok.mail.ui.components.NeoAvatar
-import com.ikykalok.mail.ui.components.NeoCard
+import com.ikykalok.mail.ui.components.PaperCard
+import com.ikykalok.mail.ui.components.PaperPrimaryButton
+import com.ikykalok.mail.ui.components.PastelAvatar
+import com.ikykalok.mail.ui.theme.CaveatFont
 import com.ikykalok.mail.ui.theme.JetBrainsMonoFont
-import com.ikykalok.mail.ui.theme.NeoColors
+import com.ikykalok.mail.ui.theme.PaperColors
 import com.ikykalok.mail.ui.theme.PlusJakartaFont
-import com.ikykalok.mail.ui.theme.SpaceGroteskFont
 
 @Composable
 fun InboxScreen(
     emails: List<EmailSummary>,
+    userEmail: String,
     loading: Boolean,
     filter: String,
     searchQuery: String,
@@ -49,89 +58,70 @@ fun InboxScreen(
     onRefresh: () -> Unit,
     onOpenEmail: (String) -> Unit,
     onCopyOtp: (String) -> Unit,
+    onCopyAddress: () -> Unit,
     onToggleStar: (EmailSummary) -> Unit,
     onToggleRead: (EmailSummary) -> Unit,
     onDeleteEmail: (String) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        // Search pill + circular yellow Refresh button (Image 1 right screen)
+        // Minimal Search Pill + Refresh
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(modifier = Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .offset(x = 3.dp, y = 3.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.InkBlack),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.CardWhite)
-                        .border(2.5.dp, NeoColors.InkBlack, CircleShape)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search emails or OTPs...",
-                                fontFamily = PlusJakartaFont,
-                                fontSize = 14.sp,
-                                color = NeoColors.MutedGray,
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchChange,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontFamily = PlusJakartaFont,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = NeoColors.InkBlack,
-                            ),
-                            cursorBrush = SolidColor(NeoColors.InkBlack),
-                            modifier = Modifier.fillMaxWidth(),
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .clip(CircleShape)
+                    .background(PaperColors.Linen)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = null, tint = PaperColors.Slate, modifier = Modifier.size(18.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search emails or OTPs...",
+                            fontFamily = PlusJakartaFont,
+                            fontSize = 14.sp,
+                            color = PaperColors.MutedGray,
                         )
                     }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontFamily = PlusJakartaFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            color = PaperColors.InkCharcoal,
+                        ),
+                        cursorBrush = SolidColor(PaperColors.InkCharcoal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
-            Box {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .offset(x = 3.dp, y = 3.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.InkBlack),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.AccentYellow)
-                        .border(2.5.dp, NeoColors.InkBlack, CircleShape)
-                        .clickable(enabled = !loading, onClick = onRefresh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", modifier = Modifier.size(22.dp))
-                }
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(PaperColors.SecondaryBtn)
+                    .border(1.dp, PaperColors.Hairline, CircleShape)
+                    .clickable(enabled = !loading, onClick = onRefresh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = PaperColors.InkCharcoal, modifier = Modifier.size(19.dp))
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Filter Chips
+        // Filter Pills
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -141,16 +131,16 @@ fun InboxScreen(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (active) NeoColors.AccentYellow else NeoColors.CardWhite)
-                        .border(2.dp, NeoColors.InkBlack, CircleShape)
+                        .background(if (active) PaperColors.InkCharcoal else PaperColors.Linen)
                         .clickable { onFilterChange(id) }
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
                 ) {
                     Text(
                         text = label,
                         fontFamily = PlusJakartaFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
+                        color = if (active) PaperColors.White else PaperColors.Slate,
                     )
                 }
             }
@@ -158,31 +148,52 @@ fun InboxScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Email list card
-        NeoCard(contentPadding = 0.dp, modifier = Modifier.weight(1f)) {
+        PaperCard(contentPadding = 0.dp, modifier = Modifier.weight(1f)) {
             if (emails.isEmpty()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 38.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(NeoColors.PastelYellow)
-                            .border(2.dp, NeoColors.InkBlack, CircleShape),
-                        contentAlignment = Alignment.Center,
+                            .rotate(-2f)
+                            .shadow(5.dp, RoundedCornerShape(6.dp), ambientColor = Color(0x1418181B), spotColor = Color(0x14181B1B))
+                            .background(PaperColors.ButterYellow, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                     ) {
-                        Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(28.dp))
+                        Text(
+                            text = "Waiting for your first mail...",
+                            fontFamily = CaveatFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            color = PaperColors.InkCharcoal,
+                        )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("Your inbox is clean", fontFamily = SpaceGroteskFont, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Emails & OTPs sent to your @itsalok.in address arrive here in seconds.",
-                        fontFamily = PlusJakartaFont,
-                        fontSize = 12.sp,
-                        color = NeoColors.MutedGray,
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Canvas(modifier = Modifier.size(56.dp, 50.dp)) {
+                        val stroke = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val curve = Path().apply {
+                            moveTo(size.width * 0.65f, size.height * 0.1f)
+                            cubicTo(size.width * 0.45f, size.height * 0.25f, size.width * 0.35f, size.height * 0.48f, size.width * 0.44f, size.height * 0.85f)
+                        }
+                        drawPath(curve, PaperColors.InkCharcoal, style = stroke)
+                        val head = Path().apply {
+                            moveTo(size.width * 0.34f, size.height * 0.72f)
+                            lineTo(size.width * 0.44f, size.height * 0.88f)
+                            lineTo(size.width * 0.54f, size.height * 0.72f)
+                        }
+                        drawPath(head, PaperColors.InkCharcoal, style = stroke)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    PaperPrimaryButton(
+                        text = "Copy $userEmail",
+                        height = 44.dp,
+                        onClick = onCopyAddress,
+                        modifier = Modifier.widthIn(max = 260.dp),
                     )
                 }
             } else {
@@ -197,7 +208,7 @@ fun InboxScreen(
                             onDelete = { onDeleteEmail(email.id) },
                         )
                         if (idx < emails.lastIndex) {
-                            HorizontalDivider(thickness = 2.dp, color = NeoColors.InkBlack)
+                            HorizontalDivider(thickness = 1.dp, color = PaperColors.Divider)
                         }
                     }
                 }
@@ -220,22 +231,22 @@ private fun EmailRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (email.isRead) NeoColors.CardWhite else Color(0xFFFFFDF0))
+            .background(PaperColors.White)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box {
-            NeoAvatar(seed = email.fromAddress, size = 44.dp)
+            PastelAvatar(name = email.fromName, seed = email.fromAddress, size = 42.dp)
             if (!email.isRead) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(12.dp)
+                        .size(10.dp)
                         .clip(CircleShape)
-                        .background(NeoColors.CoralAccent)
-                        .border(2.dp, NeoColors.InkBlack, CircleShape),
+                        .background(PaperColors.CoralDot)
+                        .border(1.5.dp, PaperColors.White, CircleShape),
                 )
             }
         }
@@ -248,9 +259,10 @@ private fun EmailRowItem(
             ) {
                 Text(
                     text = email.fromName,
-                    fontFamily = SpaceGroteskFont,
+                    fontFamily = PlusJakartaFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
+                    color = PaperColors.InkCharcoal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -259,9 +271,9 @@ private fun EmailRowItem(
                 Text(
                     text = formatRelativeTime(email.receivedAt),
                     fontFamily = PlusJakartaFont,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 11.sp,
-                    color = NeoColors.MutedGray,
+                    color = PaperColors.MutedGray,
                 )
             }
 
@@ -270,6 +282,7 @@ private fun EmailRowItem(
                 fontFamily = PlusJakartaFont,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
+                color = PaperColors.InkCharcoal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -277,22 +290,21 @@ private fun EmailRowItem(
                 text = email.snippet,
                 fontFamily = PlusJakartaFont,
                 fontSize = 12.sp,
-                color = NeoColors.MutedGray,
+                color = PaperColors.Slate,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
 
             if (email.otpCode != null || email.isStarred) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (email.otpCode != null) {
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(NeoColors.PastelLavender)
-                                .border(2.dp, NeoColors.InkBlack, CircleShape)
+                                .background(PaperColors.PastelLavender)
                                 .clickable { onCopyOtp(email.otpCode) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -301,19 +313,25 @@ private fun EmailRowItem(
                                 fontFamily = JetBrainsMonoFont,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
+                                color = PaperColors.LavenderInk,
                             )
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy OTP", modifier = Modifier.size(13.dp))
+                            Text(
+                                text = "• Copy",
+                                fontFamily = PlusJakartaFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = PaperColors.LavenderInk,
+                            )
                         }
                     }
                     if (email.isStarred) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(NeoColors.PastelYellow)
-                                .border(1.5.dp, NeoColors.InkBlack, CircleShape)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                .background(PaperColors.ButterYellow)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
-                            Text("★ Starred", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("★ Starred", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaperColors.ButterInk)
                         }
                     }
                 }
@@ -322,7 +340,7 @@ private fun EmailRowItem(
 
         Box {
             IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "Options", modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.MoreVert, contentDescription = "Options", tint = PaperColors.MutedGray, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(

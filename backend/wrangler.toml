@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_compat"]
 
+routes = [
+  { pattern = "api.itsalok.in", custom_domain = true }
+]
+
 [observability]
 enabled = true
 
@@ -12,7 +16,7 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "my-mail-db"
-database_id = "PLACEHOLDER_D1_ID"
+database_id = "3c17cec7-7575-40d8-879d-1431d257b411"
 migrations_dir = "migrations"
 
 [triggers]

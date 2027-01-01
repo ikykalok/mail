@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -33,15 +34,15 @@ import com.ikykalok.mail.BuildConfig
 import com.ikykalok.mail.data.UserProfile
 import com.ikykalok.mail.data.UserStats
 import com.ikykalok.mail.rust.RustCoreBridge
-import com.ikykalok.mail.ui.components.CountdownBoxes
-import com.ikykalok.mail.ui.components.NeoAvatar
-import com.ikykalok.mail.ui.components.NeoButton
-import com.ikykalok.mail.ui.components.NeoCard
-import com.ikykalok.mail.ui.components.NeoPill
+import com.ikykalok.mail.ui.components.PaperCard
+import com.ikykalok.mail.ui.components.PaperPrimaryButton
+import com.ikykalok.mail.ui.components.PaperSecondaryButton
+import com.ikykalok.mail.ui.components.PastelAvatar
+import com.ikykalok.mail.ui.components.PastelCountdownTiles
+import com.ikykalok.mail.ui.theme.CaveatFont
 import com.ikykalok.mail.ui.theme.JetBrainsMonoFont
-import com.ikykalok.mail.ui.theme.NeoColors
+import com.ikykalok.mail.ui.theme.PaperColors
 import com.ikykalok.mail.ui.theme.PlusJakartaFont
-import com.ikykalok.mail.ui.theme.SpaceGroteskFont
 import com.ikykalok.mail.updater.AppUpdater
 import com.ikykalok.mail.updater.UpdateCheckResult
 import kotlinx.coroutines.delay
@@ -88,8 +89,8 @@ fun StatusScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 7-Day Activity Strip (Image 1 Left Screen)
-        NeoCard(contentPadding = 12.dp, cornerRadius = 16.dp, shadowOffset = 3.dp) {
+        // 7-Day Activity Strip
+        PaperCard(contentPadding = 14.dp, cornerRadius = 20.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -101,25 +102,18 @@ fun StatusScreen(
                             fontFamily = PlusJakartaFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
-                            color = NeoColors.MutedGray,
+                            color = PaperColors.MutedGray,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        day.isToday -> NeoColors.CoralAccent
-                                        day.active -> NeoColors.PastelYellow
+                                        day.isToday -> PaperColors.InkCharcoal
+                                        day.active -> PaperColors.ButterYellow
                                         else -> Color.Transparent
-                                    },
-                                )
-                                .then(
-                                    if (day.isToday || day.active) {
-                                        Modifier.border(1.5.dp, NeoColors.InkBlack, CircleShape)
-                                    } else {
-                                        Modifier
                                     },
                                 ),
                             contentAlignment = Alignment.Center,
@@ -129,7 +123,7 @@ fun StatusScreen(
                                 fontFamily = PlusJakartaFont,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = if (day.isToday) Color.White else NeoColors.InkBlack,
+                                color = if (day.isToday) PaperColors.White else PaperColors.InkCharcoal,
                             )
                         }
                     }
@@ -137,8 +131,8 @@ fun StatusScreen(
             }
         }
 
-        // Keep-Alive Countdown Hero Card (Image 1 Left Screen)
-        NeoCard(contentPadding = 18.dp) {
+        // Keep-Alive Countdown Card
+        PaperCard(contentPadding = 20.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -147,17 +141,33 @@ fun StatusScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "7-Day Activity Timer",
-                        fontFamily = SpaceGroteskFont,
+                        fontFamily = PlusJakartaFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
+                        color = PaperColors.InkCharcoal,
                     )
                     Text(
-                        text = "Opening My Mail resets your clock to 7d 00h.",
+                        text = "Inactive handles recycle after 7 days so names stay fresh.",
                         fontSize = 12.sp,
-                        color = NeoColors.MutedGray,
+                        color = PaperColors.Slate,
                     )
                 }
-                NeoPill(text = "Active", backgroundColor = NeoColors.PastelSky)
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .rotate(-2f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(PaperColors.ButterYellow)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Open anytime to reset!",
+                        fontFamily = CaveatFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = PaperColors.InkCharcoal,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -166,21 +176,22 @@ fun StatusScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                NeoAvatar(seed = user.email, size = 44.dp)
+                PastelAvatar(name = user.fullName, seed = user.email, size = 44.dp)
                 Column {
-                    Text(user.fullName, fontFamily = SpaceGroteskFont, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(user.email, fontSize = 12.sp, color = NeoColors.MutedGray)
+                    Text(user.fullName, fontFamily = PlusJakartaFont, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PaperColors.InkCharcoal)
+                    Text(user.email, fontSize = 12.sp, color = PaperColors.Slate)
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            CountdownBoxes(days = cd.days, hours = cd.hours, minutes = cd.minutes)
+            PastelCountdownTiles(days = cd.days, hours = cd.hours, minutes = cd.minutes)
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            NeoButton(
-                text = if (resetting) "Resetting Clock..." else "I'm Active! Reset 7 Days",
+            PaperPrimaryButton(
+                text = if (resetting) "Resetting Clock..." else "Keep Active — Reset 7 Days",
+                height = 50.dp,
                 enabled = !resetting,
                 onClick = {
                     resetting = true
@@ -192,37 +203,42 @@ fun StatusScreen(
             )
         }
 
-        // Stats Row
+        // Minimal Stats Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StatMiniCard("Received", stats.totalReceived.toString(), NeoColors.PastelYellow, Modifier.weight(1f))
-            StatMiniCard("Active OTPs", stats.activeOtpCount.toString(), NeoColors.PastelLavender, Modifier.weight(1f))
-            StatMiniCard("Trackers", stats.trackersBlocked.toString(), NeoColors.PastelSky, Modifier.weight(1f))
+            StatMiniCard("Emails", stats.totalReceived.toString(), Modifier.weight(1f))
+            StatMiniCard("Active OTPs", stats.activeOtpCount.toString(), Modifier.weight(1f))
+            StatMiniCard("Trackers", stats.trackersBlocked.toString(), Modifier.weight(1f))
         }
 
-        // Tools & In-App Updater Card
-        NeoCard(contentPadding = 16.dp) {
-            ActionRow(
+        // Grouped Settings & Tools Card
+        PaperCard(contentPadding = 0.dp) {
+            SettingsRow(
                 icon = Icons.Outlined.QrCode2,
+                iconBg = PaperColors.PastelLavender,
+                iconTint = PaperColors.LavenderInk,
                 title = "Share @itsalok.in QR Code",
-                trailing = "Open",
                 onClick = { qrOpen = true },
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            ActionRow(
+            HorizontalDivider(thickness = 1.dp, color = PaperColors.Divider)
+
+            SettingsRow(
                 icon = Icons.Outlined.Notifications,
-                title = "Test Instant OTP Notification",
-                trailing = "Test",
+                iconBg = PaperColors.ButterYellow,
+                iconTint = PaperColors.ButterInk,
+                title = "Notifications & Test Alert",
                 onClick = { scope.launch { onTestNotification() } },
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            ActionRow(
+            HorizontalDivider(thickness = 1.dp, color = PaperColors.Divider)
+
+            SettingsRow(
                 icon = Icons.Outlined.SystemUpdate,
+                iconBg = PaperColors.PastelMint,
+                iconTint = PaperColors.MintInk,
                 title = if (checkingUpdate) "Checking GitHub Releases..." else "App Updates (v${BuildConfig.VERSION_NAME})",
-                trailing = if (updateResult?.hasUpdate == true) "Update!" else "Check",
-                backgroundColor = NeoColors.PastelYellow,
+                trailingLabel = if (updateResult?.hasUpdate == true) "Update!" else null,
                 onClick = {
                     if (!checkingUpdate) {
                         checkingUpdate = true
@@ -247,29 +263,26 @@ fun StatusScreen(
             )
 
             if (updateStatusText != null) {
-                Spacer(modifier = Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(NeoColors.SurfaceWarm)
-                        .border(2.dp, NeoColors.InkBlack, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
+                        .background(PaperColors.WarmPaper)
+                        .padding(16.dp),
                 ) {
                     Column {
-                        Text(updateStatusText!!, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(updateStatusText!!, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = PaperColors.InkCharcoal)
                         val res = updateResult
                         if (res != null && res.hasUpdate && res.apkDownloadUrl != null) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = res.releaseNotes.take(260),
                                 fontSize = 11.sp,
-                                color = NeoColors.MutedGray,
+                                color = PaperColors.Slate,
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            NeoButton(
+                            Spacer(modifier = Modifier.height(10.dp))
+                            PaperPrimaryButton(
                                 text = if (downloadingUpdate) "Downloading APK..." else "Download & Install v${res.latestVersion}",
-                                height = 42.dp,
+                                height = 44.dp,
                                 enabled = !downloadingUpdate,
                                 onClick = {
                                     downloadingUpdate = true
@@ -290,48 +303,42 @@ fun StatusScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(thickness = 2.dp, color = NeoColors.InkBlack)
-            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(thickness = 1.dp, color = PaperColors.Divider)
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(PaperColors.WarmPaper)
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(NeoColors.SurfaceWarm)
-                        .border(2.dp, NeoColors.InkBlack, CircleShape)
-                        .clickable(onClick = onLogout)
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Logout", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
+                PaperSecondaryButton(
+                    text = "Logout",
+                    height = 44.dp,
+                    onClick = onLogout,
+                    modifier = Modifier.weight(1f),
+                )
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .height(44.dp)
                         .clip(CircleShape)
-                        .background(if (confirmDelete) NeoColors.CoralAccent else NeoColors.PastelBlush)
-                        .border(2.dp, NeoColors.InkBlack, CircleShape)
+                        .background(if (confirmDelete) Color(0xFFE11D48) else PaperColors.PastelBlush)
                         .clickable {
                             if (!confirmDelete) {
                                 confirmDelete = true
                             } else {
                                 scope.launch { onDeleteAccount() }
                             }
-                        }
-                        .padding(vertical = 11.dp),
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = if (confirmDelete) "Confirm Wipe" else "Delete Account",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = if (confirmDelete) Color.White else NeoColors.InkBlack,
+                        color = if (confirmDelete) Color.White else PaperColors.BlushInk,
                     )
                 }
             }
@@ -343,21 +350,21 @@ fun StatusScreen(
     if (qrOpen) {
         val qrBitmap = remember(user.email) { generateQrBitmap(user.email, 512) }
         Dialog(onDismissRequest = { qrOpen = false }) {
-            NeoCard(contentPadding = 20.dp) {
+            PaperCard(contentPadding = 22.dp) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Your My Mail QR", fontFamily = SpaceGroteskFont, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Your My Mail QR", fontFamily = PlusJakartaFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = PaperColors.InkCharcoal)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(user.email, fontSize = 12.sp, color = NeoColors.MutedGray)
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(user.email, fontSize = 12.sp, color = PaperColors.Slate)
+                    Spacer(modifier = Modifier.height(16.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(NeoColors.CanvasCream)
-                            .border(2.5.dp, NeoColors.InkBlack, RoundedCornerShape(16.dp))
-                            .padding(12.dp),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(PaperColors.WarmPaper)
+                            .border(1.dp, PaperColors.Hairline, RoundedCornerShape(18.dp))
+                            .padding(14.dp),
                     ) {
                         Image(
                             bitmap = qrBitmap.asImageBitmap(),
@@ -365,8 +372,8 @@ fun StatusScreen(
                             modifier = Modifier.size(200.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    NeoButton(text = "Close", height = 44.dp, onClick = { qrOpen = false })
+                    Spacer(modifier = Modifier.height(18.dp))
+                    PaperPrimaryButton(text = "Close", height = 46.dp, onClick = { qrOpen = false })
                 }
             }
         }
@@ -374,46 +381,56 @@ fun StatusScreen(
 }
 
 @Composable
-private fun StatMiniCard(label: String, value: String, bg: Color, modifier: Modifier = Modifier) {
-    NeoCard(
+private fun StatMiniCard(label: String, value: String, modifier: Modifier = Modifier) {
+    PaperCard(
         modifier = modifier,
-        backgroundColor = bg,
-        cornerRadius = 14.dp,
-        shadowOffset = 3.dp,
-        borderWidth = 2.dp,
-        contentPadding = 12.dp,
+        backgroundColor = PaperColors.WarmPaper,
+        cornerRadius = 18.dp,
+        elevation = 1.dp,
+        contentPadding = 14.dp,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text(value, fontFamily = JetBrainsMonoFont, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text(label, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, fontFamily = JetBrainsMonoFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = PaperColors.InkCharcoal)
+            Text(label, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = PaperColors.Slate, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun ActionRow(
+private fun SettingsRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconBg: Color,
+    iconTint: Color,
     title: String,
-    trailing: String,
-    backgroundColor: Color = NeoColors.CardWhite,
+    trailingLabel: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
-            .background(backgroundColor)
-            .border(2.dp, NeoColors.InkBlack, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(17.dp))
+            }
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PaperColors.InkCharcoal)
         }
-        Text(trailing, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (trailingLabel != null) {
+                Text(trailingLabel, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = PaperColors.MintInk)
+            }
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = PaperColors.MutedGray, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -449,7 +466,7 @@ private fun generateQrBitmap(content: String, sizePx: Int): Bitmap {
     val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     for (x in 0 until sizePx) {
         for (y in 0 until sizePx) {
-            bmp.setPixel(x, y, if (matrix[x, y]) 0xFF111111.toInt() else 0xFFFFFFFF.toInt())
+            bmp.setPixel(x, y, if (matrix[x, y]) 0xFF18181B.toInt() else 0xFFFFFFFF.toInt())
         }
     }
     return bmp
