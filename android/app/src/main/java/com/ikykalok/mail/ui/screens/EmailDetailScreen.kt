@@ -62,7 +62,7 @@ fun EmailDetailScreen(
         email.htmlBody?.let { RustCoreBridge.sanitizeEmailHtml(it, allowExternalImages) }
     }
 
-    val totalTrackersBlocked = maxOf(email.trackersBlocked, sanitized?.trackersBlocked?.toInt() ?: 0)
+    val totalTrackersBlocked = maxOf(email.trackersBlocked, sanitized?.trackersBlocked ?: 0)
 
     Column(
         modifier = Modifier
@@ -204,7 +204,7 @@ fun EmailDetailScreen(
                     text = if (totalTrackersBlocked > 0) "$totalTrackersBlocked Trackers Blocked" else "Trackers Blocked",
                     backgroundColor = NeoColors.PastelSky,
                 )
-                if (email.hasExternalImages || (sanitized?.externalImagesBlocked ?: 0u) > 0u) {
+                if (email.hasExternalImages || (sanitized?.externalImagesBlocked ?: 0) > 0) {
                     NeoPill(
                         text = if (allowExternalImages) "Hide Images" else "Load External Images",
                         backgroundColor = NeoColors.PastelYellow,

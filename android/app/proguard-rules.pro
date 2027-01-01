@@ -1,4 +1,5 @@
 -keep class com.ikykalok.mail.rust.** { *; }
+-keep class uniffi.my_mail_core.** { *; }
 -keep class com.sun.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.Structure { *; }
 -keepclassmembers class * extends com.sun.jna.Callback { *; }
