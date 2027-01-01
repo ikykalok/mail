@@ -111,14 +111,19 @@ jobs:
           set -euo pipefail
           mkdir -p ../android/app/src/main/jniLibs
           cargo ndk -t arm64-v8a -t armeabi-v7a -o ../android/app/src/main/jniLibs build --release
-          cargo build --release
-          cargo run --release --bin uniffi-bindgen -- generate \
-            --library target/release/libmy_mail_core.so \
+          cargo build
+          cargo run --bin uniffi-bindgen -- generate \
+            --library target/debug/libmy_mail_core.so \
             --language kotlin \
+            --crate my_mail_core \
             --out-dir ../android/app/src/main/java
           ls -lh ../android/app/src/main/jniLibs/arm64-v8a/libmy_mail_core.so
           ls -lh ../android/app/src/main/jniLibs/armeabi-v7a/libmy_mail_core.so
           find ../android/app/src/main/java -name "*.kt" | sort
+          if [[ ! -f ../android/app/src/main/java/uniffi/my_mail_core/my_mail_core.kt ]]; then
+            echo "FATAL: UniFFI Kotlin bindings were not generated!"
+            exit 1
+          fi
 
       - name: Validate & decode permanent release keystore (STRICT - NO FALLBACK)
         shell: bash
