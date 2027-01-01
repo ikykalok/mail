@@ -54,7 +54,7 @@ pub fn sanitize_email_html(html: &str, allow_external_images: bool) -> Sanitized
     let safe_html = Builder::default()
         .tags(clean_tags)
         .add_generic_attributes(["style", "class"])
-        .add_tag_attributes("a", ["href", "target", "rel"])
+        .add_tag_attributes("a", ["href", "target"])
         .add_tag_attributes("img", ["src", "alt", "width", "height"])
         .link_rel(Some("noopener noreferrer nofollow"))
         .clean(&preprocessed)
