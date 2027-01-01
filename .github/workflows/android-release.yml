@@ -102,7 +102,7 @@ jobs:
 
       - name: Run Rust unit tests
         working-directory: rust-core
-        run: cargo test --locked
+        run: cargo test
 
       - name: Build Rust .so libraries for Android & generate UniFFI Kotlin bindings
         working-directory: rust-core
