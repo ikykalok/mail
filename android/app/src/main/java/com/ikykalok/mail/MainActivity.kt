@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -40,15 +41,30 @@ import com.ikykalok.mail.ui.screens.*
 import com.ikykalok.mail.ui.theme.MyMailTheme
 import com.ikykalok.mail.ui.theme.PlusJakartaFont
 import com.ikykalok.mail.ui.theme.WorkspaceColors
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val pendingOAuthCode = MutableStateFlow<String?>(null)
+    private val pendingOAuthError = MutableStateFlow<String?>(null)
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { _ -> }
 
+    private fun handleIntentDeepLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "mymail" && uri.host == "oauth") {
+            val code = uri.getQueryParameter("code")
+            val err = uri.getQueryParameter("error")
+            if (!err.isNullOrBlank()) pendingOAuthError.value = err
+            else if (!code.isNullOrBlank()) pendingOAuthCode.value = code
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIntentDeepLink(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -59,15 +75,35 @@ class MainActivity : ComponentActivity() {
         val initialEmailId = intent?.getStringExtra("open_email_id")
 
         setContent {
+            val oauthCode by pendingOAuthCode.collectAsState()
+            val oauthErr by pendingOAuthError.collectAsState()
             MyMailTheme {
-                MyMailRoot(initialEmailId = initialEmailId)
+                MyMailRoot(
+                    initialEmailId = initialEmailId,
+                    oauthCode = oauthCode,
+                    oauthError = oauthErr,
+                    onConsumeOAuthCode = { pendingOAuthCode.value = null },
+                    onConsumeOAuthError = { pendingOAuthError.value = null },
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntentDeepLink(intent)
     }
 }
 
 @Composable
-private fun MyMailRoot(initialEmailId: String?) {
+private fun MyMailRoot(
+    initialEmailId: String?,
+    oauthCode: String?,
+    oauthError: String?,
+    onConsumeOAuthCode: () -> Unit,
+    onConsumeOAuthError: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { SecurePrefs(context) }
@@ -101,6 +137,33 @@ private fun MyMailRoot(initialEmailId: String?) {
     var showSupportDialog by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val inboxCache = remember { mutableStateMapOf<String, List<EmailSummary>>() }
+
+    LaunchedEffect(oauthError) {
+        if (!oauthError.isNullOrBlank()) {
+            Toast.makeText(context, oauthError, Toast.LENGTH_LONG).show()
+            onConsumeOAuthError()
+        }
+    }
+
+    LaunchedEffect(oauthCode) {
+        if (!oauthCode.isNullOrBlank()) {
+            runCatching { apiClient.exchangeGmailCode(oauthCode) }
+                .onSuccess { auth ->
+                    accounts = prefs.upsertAccount(SavedAccount(auth.token, auth.user, 0), makeActive = true)
+                    activeAccount = prefs.activeAccount
+                    showAddAccount = false
+                    section = WorkspaceSection.INBOX
+                    selectedEmail = null
+                    composeInitial = null
+                    Toast.makeText(context, "Connected ${auth.user.email}", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "Gmail connect failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            onConsumeOAuthCode()
+        }
+    }
 
     fun copyToClipboard(text: String, message: String = "Copied to clipboard") {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -118,8 +181,12 @@ private fun MyMailRoot(initialEmailId: String?) {
             else -> "inbox"
         }
 
-        // Fast Room cache seed
-        if (emails.isEmpty() && folderKey == "inbox") {
+        // Instant in-memory + Room cache seed for <50ms account switch
+        val memKey = "${current.user.id}:$folderKey:$filter:$sort:$searchQuery"
+        val memCached = inboxCache[memKey]
+        if (memCached != null) {
+            emails = memCached
+        } else if (emails.isEmpty() && folderKey == "inbox" && !current.user.isGmail) {
             val cached = db.mailDao().getAllEmails().map { it.toSummary() }
             if (cached.isNotEmpty()) emails = cached
         }
@@ -127,11 +194,12 @@ private fun MyMailRoot(initialEmailId: String?) {
         runCatching {
             val mailRes = apiClient.listEmails(folder = folderKey, filter = filter, query = searchQuery, sort = sort)
             emails = mailRes.emails
+            inboxCache[memKey] = mailRes.emails
             unreadCount = mailRes.unreadCount
             otpCount = mailRes.otpCount
             accounts = prefs.updateAccountUnread(current.user.id, mailRes.unreadCount)
             activeAccount = prefs.activeAccount
-            if (folderKey == "inbox" && filter == "all" && searchQuery.isBlank()) {
+            if (folderKey == "inbox" && filter == "all" && searchQuery.isBlank() && !current.user.isGmail) {
                 db.mailDao().upsertEmails(mailRes.emails.map { it.toEntity() })
             }
         }
@@ -204,6 +272,7 @@ private fun MyMailRoot(initialEmailId: String?) {
         AuthScreen(
             apiClient = apiClient,
             isAddingAccount = showAddAccount && activeAccount != null,
+            ownerToken = activeAccount?.token,
             onCancelAdd = { showAddAccount = false },
             onAuthenticated = { auth ->
                 accounts = prefs.upsertAccount(SavedAccount(auth.token, auth.user, 0), makeActive = true)

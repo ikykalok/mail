@@ -14,6 +14,9 @@ export async function handlePushRoutes(
     if (!auth) {
       return errorResponse('Unauthorized', 401, request, env);
     }
+    if (auth.provider === 'gmail') {
+      return jsonResponse({ ok: true }, 200, request, env);
+    }
 
     let body: { platform?: string; token?: string; subscription?: unknown };
     try {
@@ -62,6 +65,9 @@ export async function handlePushRoutes(
     if (!auth) {
       return errorResponse('Unauthorized', 401, request, env);
     }
+    if (auth.provider === 'gmail') {
+      return jsonResponse({ ok: true }, 200, request, env);
+    }
     let body: { token?: string };
     try {
       body = await request.json();
@@ -81,14 +87,19 @@ export async function handlePushRoutes(
     if (!auth) {
       return errorResponse('Unauthorized', 401, request, env);
     }
-    const row = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM push_tokens WHERE user_id = ?')
-      .bind(auth.user.id)
-      .first<{ cnt: number }>();
+    const cnt =
+      auth.provider === 'itsalok'
+        ? (
+            await env.DB.prepare('SELECT COUNT(*) AS cnt FROM push_tokens WHERE user_id = ?')
+              .bind(auth.user.id)
+              .first<{ cnt: number }>()
+          )?.cnt ?? 0
+        : 0;
 
     return jsonResponse(
       {
         ok: true,
-        registeredChannels: row?.cnt ?? 0,
+        registeredChannels: cnt,
         realtimeMode: 'sse+workmanager',
         sampleOtp: '482910',
       },

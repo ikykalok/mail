@@ -102,7 +102,7 @@ fun InboxScreen(
                         .clickable(onClick = onOpenDrawer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    UserAvatar(name = user.fullName, size = 36.dp)
+                    UserAvatar(name = user.fullName, avatarUrl = user.avatarUrl, size = 36.dp)
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))

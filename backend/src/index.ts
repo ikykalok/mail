@@ -1,6 +1,7 @@
 import type { Env } from './types';
 import { corsHeaders, errorResponse, jsonResponse } from './lib/validation';
 import { handleAuthRoutes } from './routes/auth';
+import { handleGmailRoutes } from './routes/gmail';
 import { handleInboxRoutes } from './routes/inbox';
 import { handleOtpRoutes } from './routes/otps';
 import { handlePushRoutes } from './routes/push';
@@ -32,6 +33,9 @@ export default {
             service: 'my-mail-api',
             domain: env.EMAIL_DOMAIN,
             version: '1.0.1',
+            retentionPolicy: 'permanent',
+            resendConfigured: Boolean(env.RESEND_API_KEY),
+            googleOAuthConfigured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
             timestamp: Math.floor(Date.now() / 1000),
           },
           200,
@@ -57,6 +61,9 @@ export default {
     try {
       const authResp = await handleAuthRoutes(request, env, path);
       if (authResp) return authResp;
+
+      const gmailResp = await handleGmailRoutes(request, env, path);
+      if (gmailResp) return gmailResp;
 
       const composeResp = await handleComposeRoutes(request, env, path);
       if (composeResp) return composeResp;

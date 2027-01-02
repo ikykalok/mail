@@ -1,7 +1,6 @@
 import PostalMime from 'postal-mime';
 import type { Env, UserRow } from './types';
 import { extractOtpAndLinks } from './lib/otpExtractor';
-import { getOtpTtl, isUserExpired, purgeUserAccount } from './lib/activity';
 
 const MAX_TEXT_CHARS = 120_000;
 const MAX_HTML_CHARS = 220_000;
@@ -55,12 +54,6 @@ export async function handleIncomingEmail(
     return;
   }
 
-  if (await isUserExpired(user, env, now)) {
-    await purgeUserAccount(env.DB, user.id);
-    message.setReject(`550 5.1.1 Mailbox <${toAddress}> has expired due to inactivity.`);
-    return;
-  }
-
   const rawBuffer = await new Response(message.raw).arrayBuffer();
   const parsed = await PostalMime.parse(rawBuffer);
 
@@ -91,8 +84,6 @@ export async function handleIncomingEmail(
   const extracted = extractOtpAndLinks(subject, textBody, htmlBody);
   const snippet = makeSnippet(subject, textBody, htmlBody);
   const emailId = crypto.randomUUID();
-  const otpTtl = getOtpTtl(env);
-  const otpExpiresAt = extracted.otpCode ? now + otpTtl : null;
   const isImportant = detectImportance(subject, textBody, extracted.otpCode) ? 1 : 0;
 
   // Store safe attachments <= 1.5 MB each, <= 3 MB total
@@ -130,6 +121,7 @@ export async function handleIncomingEmail(
   const toList = parsed.to?.map((t) => t.address).filter(Boolean).join(', ') || toAddress;
   const ccList = parsed.cc?.map((c) => c.address).filter(Boolean).join(', ') || null;
 
+  // Permanent storage: otp_expires_at = NULL (OTPs are never auto-deleted)
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
       `INSERT INTO emails (
@@ -137,7 +129,7 @@ export async function handleIncomingEmail(
         subject, snippet, text_body, html_body, otp_code, verification_url, otp_expires_at,
         trackers_blocked, has_external_images, is_read, is_starred, folder,
         is_important, has_attachments, in_reply_to, thread_id, sender_verified, received_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'inbox', ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 0, 0, 'inbox', ?, ?, ?, ?, ?, ?)`,
     ).bind(
       emailId,
       user.id,
@@ -152,19 +144,16 @@ export async function handleIncomingEmail(
       htmlBody,
       extracted.otpCode,
       extracted.verificationUrl,
-      otpExpiresAt,
-      extracted.trackersBlocked,
-      extracted.hasExternalImages ? 1 : 0,
+      0,
+      htmlBody && /<img\b/i.test(htmlBody) ? 1 : 0,
       isImportant,
       storedAttachments.length > 0 ? 1 : 0,
       parsed.inReplyTo || null,
-      parsed.messageId || emailId,
+      emailId,
       senderVerified,
       now,
     ),
-    env.DB.prepare(
-      'UPDATE users SET total_received = total_received + 1, trackers_blocked = trackers_blocked + ? WHERE id = ?',
-    ).bind(extracted.trackersBlocked, user.id),
+    env.DB.prepare('UPDATE users SET total_received = total_received + 1 WHERE id = ?').bind(user.id),
   ];
 
   for (const att of storedAttachments) {
@@ -176,12 +165,12 @@ export async function handleIncomingEmail(
     );
   }
 
-  if (extracted.otpCode && otpExpiresAt) {
+  if (extracted.otpCode) {
     statements.push(
       env.DB.prepare(
         `INSERT INTO otps (
           id, email_id, user_id, code, verification_url, sender_name, sender_address, subject, created_at, expires_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       ).bind(
         crypto.randomUUID(),
         emailId,
@@ -192,7 +181,6 @@ export async function handleIncomingEmail(
         fromAddress,
         subject,
         now,
-        otpExpiresAt,
       ),
     );
   }

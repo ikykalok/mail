@@ -2,8 +2,8 @@ import type { Env, UserRow } from '../types';
 import { authenticateRequest } from '../lib/authMiddleware';
 import { errorResponse, jsonResponse } from '../lib/validation';
 import { extractOtpAndLinks } from '../lib/otpExtractor';
-import { getOtpTtl, isUserExpired, purgeUserAccount } from '../lib/activity';
 import { detectImportance } from '../emailHandler';
+import { buildRfc2822Mime, encodeMimeForGmailRaw, gmailFetch } from '../lib/gmailApi';
 
 const MAX_ATTACHMENT_BYTES = 1_572_864; // 1.5 MB
 const MAX_TOTAL_ATTACHMENTS_BYTES = 3_145_728; // 3 MB
@@ -20,12 +20,71 @@ function estimateBase64Bytes(b64: string): number {
   return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
 }
 
-function normalizeEmailList(input: string[] | string | undefined): string[] {
+export function normalizeEmailList(input: string[] | string | undefined): string[] {
   if (!input) return [];
   const arr = Array.isArray(input) ? input : input.split(/[,;]/);
   return arr
     .map((s) => s.trim().toLowerCase())
     .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+}
+
+export async function sendViaResend(
+  env: Env,
+  params: {
+    fromName: string;
+    fromEmail: string;
+    to: string[];
+    cc: string[];
+    bcc: string[];
+    subject: string;
+    text: string;
+    html?: string | null;
+    inReplyTo?: string | null;
+    attachments: Array<{ filename: string; contentBase64: string }>;
+  },
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  // Strict Guardrail: Resend is ONLY allowed for custom @itsalok.in addresses
+  if (!params.fromEmail.toLowerCase().endsWith(`@${env.EMAIL_DOMAIN.toLowerCase()}`)) {
+    throw new Error('Resend API is restricted strictly to custom @itsalok.in addresses.');
+  }
+  if (!env.RESEND_API_KEY) {
+    return { ok: false, error: 'RESEND_API_KEY is not configured.' };
+  }
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: `${params.fromName} <${params.fromEmail}>`,
+      to: params.to,
+      ...(params.cc.length > 0 ? { cc: params.cc } : {}),
+      ...(params.bcc.length > 0 ? { bcc: params.bcc } : {}),
+      reply_to: params.fromEmail,
+      subject: params.subject,
+      text: params.text,
+      html: params.html || undefined,
+      ...(params.inReplyTo ? { headers: { 'In-Reply-To': params.inReplyTo } } : {}),
+      ...(params.attachments.length > 0
+        ? {
+            attachments: params.attachments.map((a) => ({
+              filename: a.filename,
+              content: a.contentBase64,
+            })),
+          }
+        : {}),
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    return { ok: false, error: `Resend HTTP ${res.status}: ${errText.slice(0, 180)}` };
+  }
+
+  const data = (await res.json()) as { id?: string };
+  return { ok: true, id: data.id };
 }
 
 export async function handleComposeRoutes(
@@ -35,11 +94,18 @@ export async function handleComposeRoutes(
 ): Promise<Response | null> {
   const method = request.method.toUpperCase();
 
-  // POST /api/v1/emails/send
+  // POST /api/v1/emails/send (@itsalok.in ONLY; Gmail uses /api/v1/gmail/send)
   if (method === 'POST' && path === '/api/v1/emails/send') {
     const auth = await authenticateRequest(request, env, { forceTouch: true });
-    if (!auth) {
-      return errorResponse('Unauthorized', 401, request, env);
+    if (!auth) return errorResponse('Unauthorized', 401, request, env);
+
+    if (auth.provider === 'gmail') {
+      return errorResponse(
+        'Connected Gmail accounts must send via Google Gmail API (/api/v1/gmail/send), never Resend.',
+        400,
+        request,
+        env,
+      );
     }
 
     let body: {
@@ -86,7 +152,7 @@ export async function handleComposeRoutes(
       const cleanB64 = att.contentBase64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
       const sizeBytes = estimateBase64Bytes(cleanB64);
       if (sizeBytes === 0 || sizeBytes > MAX_ATTACHMENT_BYTES) {
-        return errorResponse(`Attachment "${att.filename}" exceeds the 1.5 MB free-tier limit.`, 400, request, env);
+        return errorResponse(`Attachment "${att.filename}" exceeds the 1.5 MB limit.`, 400, request, env);
       }
       totalAttBytes += sizeBytes;
       if (totalAttBytes > MAX_TOTAL_ATTACHMENTS_BYTES) {
@@ -142,14 +208,14 @@ export async function handleComposeRoutes(
 
     if (body.draftId) {
       statements.push(
-        env.DB.prepare("DELETE FROM attachments WHERE email_id = ? AND user_id = ?").bind(body.draftId, auth.user.id),
+        env.DB.prepare('DELETE FROM attachments WHERE email_id = ? AND user_id = ?').bind(body.draftId, auth.user.id),
         env.DB.prepare("DELETE FROM emails WHERE id = ? AND user_id = ? AND folder = 'drafts'").bind(body.draftId, auth.user.id),
       );
     }
 
     await env.DB.batch(statements);
 
-    // Deliver to recipients
+    // 1. Instant free internal delivery for @itsalok.in recipients
     const allRecipients = Array.from(new Set([...toList, ...ccList, ...bccList]));
     const domainSuffix = `@${env.EMAIL_DOMAIN.toLowerCase()}`;
     const internalRecipients = allRecipients.filter((r) => r.endsWith(domainSuffix));
@@ -161,8 +227,6 @@ export async function handleComposeRoutes(
     if (internalRecipients.length > 0) {
       const extracted = extractOtpAndLinks(subject, textBody, htmlBody);
       const isImportant = detectImportance(subject, textBody, extracted.otpCode) ? 1 : 0;
-      const otpTtl = getOtpTtl(env);
-      const otpExpiresAt = extracted.otpCode ? now + otpTtl : null;
 
       for (const rcptEmail of internalRecipients) {
         const rcpt = await env.DB.prepare('SELECT * FROM users WHERE email = ?')
@@ -170,11 +234,6 @@ export async function handleComposeRoutes(
           .first<UserRow>();
 
         if (!rcpt) {
-          missingInternal.push(rcptEmail);
-          continue;
-        }
-        if (await isUserExpired(rcpt, env, now)) {
-          await purgeUserAccount(env.DB, rcpt.id);
           missingInternal.push(rcptEmail);
           continue;
         }
@@ -187,7 +246,7 @@ export async function handleComposeRoutes(
               subject, snippet, text_body, html_body, otp_code, verification_url, otp_expires_at,
               trackers_blocked, has_external_images, is_read, is_starred, folder,
               is_important, has_attachments, in_reply_to, thread_id, sender_verified, received_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 'inbox', ?, ?, ?, ?, 1, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, 0, 0, 'inbox', ?, ?, ?, ?, 1, ?)`,
           ).bind(
             inboxId,
             rcpt.id,
@@ -202,7 +261,6 @@ export async function handleComposeRoutes(
             htmlBody,
             extracted.otpCode,
             extracted.verificationUrl,
-            otpExpiresAt,
             isImportant,
             validAttachments.length > 0 ? 1 : 0,
             body.inReplyTo || null,
@@ -221,12 +279,12 @@ export async function handleComposeRoutes(
           );
         }
 
-        if (extracted.otpCode && otpExpiresAt) {
+        if (extracted.otpCode) {
           rcptStatements.push(
             env.DB.prepare(
               `INSERT INTO otps (
                 id, email_id, user_id, code, verification_url, sender_name, sender_address, subject, created_at, expires_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
             ).bind(
               crypto.randomUUID(),
               inboxId,
@@ -237,7 +295,6 @@ export async function handleComposeRoutes(
               auth.user.email,
               subject,
               now,
-              otpExpiresAt,
             ),
           );
         }
@@ -247,69 +304,53 @@ export async function handleComposeRoutes(
       }
     }
 
-    let externalStatus: 'none' | 'delivered' | 'relay_not_configured' | 'relay_error' = 'none';
+    // 2. External recipients delivered strictly via Resend API
+    let externalStatus: 'none' | 'delivered' | 'relay_error' = 'none';
+    let resendId: string | undefined;
     let deliveryNotice: string | undefined;
 
     if (externalRecipients.length > 0) {
-      if (env.RESEND_API_KEY) {
-        const res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${env.RESEND_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: `${auth.user.full_name} <${auth.user.email}>`,
-            to: toList.filter((r) => !r.endsWith(domainSuffix)),
-            cc: ccList.filter((r) => !r.endsWith(domainSuffix)),
-            bcc: bccList.filter((r) => !r.endsWith(domainSuffix)),
-            subject,
-            text: textBody,
-            html: htmlBody || undefined,
-            attachments: validAttachments.map((a) => ({
-              filename: a.filename,
-              content: a.contentBase64,
-            })),
-          }),
-        });
-        externalStatus = res.ok ? 'delivered' : 'relay_error';
-      } else if (env.BREVO_API_KEY) {
-        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'api-key': env.BREVO_API_KEY,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            sender: { name: auth.user.full_name, email: auth.user.email },
-            to: externalRecipients.map((email) => ({ email })),
-            subject,
-            textContent: textBody,
-            htmlContent: htmlBody || undefined,
-          }),
-        });
-        externalStatus = res.ok ? 'delivered' : 'relay_error';
+      const extTo = toList.filter((r) => !r.endsWith(domainSuffix));
+      const extCc = ccList.filter((r) => !r.endsWith(domainSuffix));
+      const extBcc = bccList.filter((r) => !r.endsWith(domainSuffix));
+      const resendRes = await sendViaResend(env, {
+        fromName: auth.user.full_name,
+        fromEmail: auth.user.email,
+        to: extTo.length > 0 ? extTo : externalRecipients,
+        cc: extTo.length > 0 ? extCc : [],
+        bcc: extTo.length > 0 ? extBcc : [],
+        subject,
+        text: textBody,
+        html: htmlBody,
+        inReplyTo: body.inReplyTo,
+        attachments: validAttachments.map((a) => ({
+          filename: a.filename,
+          contentBase64: a.contentBase64,
+        })),
+      });
+
+      if (resendRes.ok) {
+        externalStatus = 'delivered';
+        resendId = resendRes.id;
       } else {
-        externalStatus = 'relay_not_configured';
-        deliveryNotice =
-          'Saved to Sent. Internal @itsalok.in emails deliver immediately; external delivery requires adding a free Resend/Brevo API key to the Worker.';
+        externalStatus = 'relay_error';
+        deliveryNotice = resendRes.error;
       }
     }
 
-    const deliveryStatus =
-      externalStatus === 'relay_not_configured' ? 'internal_only_relay_not_configured' : 'delivered';
-
     return jsonResponse(
       {
-        ok: true,
+        ok: externalStatus !== 'relay_error',
         id: sentEmailId,
-        deliveryStatus,
+        deliveryStatus: externalStatus === 'relay_error' ? 'external_error' : 'delivered',
+        sentVia: externalRecipients.length > 0 ? 'resend' : 'internal',
+        ...(resendId ? { resendId } : {}),
         internalDelivered,
         missingInternal,
         externalStatus,
         ...(deliveryNotice ? { notice: deliveryNotice } : {}),
       },
-      201,
+      externalStatus === 'relay_error' ? 502 : 201,
       request,
       env,
     );
@@ -325,6 +366,25 @@ export async function handleComposeRoutes(
       body = await request.json();
     } catch {
       return errorResponse('Invalid JSON payload.', 400, request, env);
+    }
+
+    if (auth.provider === 'gmail') {
+      const mime = buildRfc2822Mime({
+        fromName: auth.gmailAccount.display_name,
+        fromEmail: auth.gmailAccount.email,
+        to: normalizeEmailList(body.to),
+        cc: normalizeEmailList(body.cc),
+        subject: body.subject || '(Draft)',
+        bodyText: body.bodyText || '',
+      });
+      const r = await gmailFetch(auth.gmailAccount, env, '/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { raw: encodeMimeForGmailRaw(mime) } }),
+      });
+      if (!r.ok) return errorResponse('Failed to save Gmail draft.', r.status, request, env);
+      const created = (await r.json()) as { id: string };
+      return jsonResponse({ ok: true, id: created.id }, 201, request, env);
     }
 
     const toList = normalizeEmailList(body.to);
@@ -361,12 +421,22 @@ export async function handleComposeRoutes(
     return jsonResponse({ ok: true, id }, 201, request, env);
   }
 
-  // PUT /api/v1/drafts/:id & DELETE /api/v1/drafts/:id
-  const draftMatch = path.match(/^\/api\/v1\/drafts\/([a-zA-Z0-9-]+)$/);
+  // PUT / DELETE /api/v1/drafts/:id
+  const draftMatch = path.match(/^\/api\/v1\/drafts\/([^/]+)$/);
   if (draftMatch) {
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
-    const draftId = draftMatch[1];
+    const draftId = decodeURIComponent(draftMatch[1]);
+
+    if (auth.provider === 'gmail') {
+      if (method === 'DELETE') {
+        await gmailFetch(auth.gmailAccount, env, `/drafts/${encodeURIComponent(draftId)}`, {
+          method: 'DELETE',
+        });
+        return jsonResponse({ ok: true, id: draftId }, 200, request, env);
+      }
+      return jsonResponse({ ok: true, id: draftId }, 200, request, env);
+    }
 
     if (method === 'PUT') {
       let body: { to?: string[] | string; cc?: string[] | string; subject?: string; bodyText?: string; bodyHtml?: string };

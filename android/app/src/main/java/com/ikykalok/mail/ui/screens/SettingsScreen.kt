@@ -52,10 +52,6 @@ fun SettingsScreen(
     var installingUpdate by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val remSec = activeAccount.user.remainingSeconds.coerceAtLeast(0L)
-    val daysLeft = remSec / 86_400L
-    val hoursLeft = (remSec % 86_400L) / 3_600L
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -100,7 +96,7 @@ fun SettingsScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Your @itsalok.in Accounts",
+                        text = "Connected Accounts (${accounts.size})",
                         fontFamily = PlusJakartaFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
@@ -125,7 +121,7 @@ fun SettingsScreen(
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        UserAvatar(name = acc.user.fullName, size = 34.dp)
+                        UserAvatar(name = acc.user.fullName, avatarUrl = acc.user.avatarUrl, size = 34.dp)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(acc.user.fullName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = WorkspaceColors.InkDark)
@@ -151,7 +147,7 @@ fun SettingsScreen(
                     Icon(Icons.Outlined.VerifiedUser, contentDescription = null, tint = WorkspaceColors.MintInk, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Account Activity & Auto-Retention",
+                        text = "Permanent Storage & Privacy",
                         fontFamily = PlusJakartaFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
@@ -160,14 +156,14 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Silent auto-refresh is enabled. Every time you open My Mail, switch accounts, or read/send mail, your 7-day activity clock resets automatically (${daysLeft}d ${hoursLeft}h currently remaining).",
+                    text = "Permanent Mailbox • Accounts, emails, attachments, and extracted OTPs stay with you forever and are never auto-deleted.",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = WorkspaceColors.SlateGray,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "• Inactive accounts for 7 consecutive days are wiped & handles recycled.\n• Extracted OTP codes auto-expire after 5 days for privacy.\n• Storage used: ${formatBytes(storage.usedBytes)} / ${formatBytes(storage.limitBytes)} (${storage.plan}).",
+                    text = "• Custom @itsalok.in accounts send externally via Resend and internally in <1s.\n• Connected Gmail accounts sync & send directly via Google Gmail API.\n• Storage used: ${formatBytes(storage.usedBytes)} / ${formatBytes(storage.limitBytes)} (${storage.plan}).",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = WorkspaceColors.SlateGray,

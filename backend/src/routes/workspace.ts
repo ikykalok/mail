@@ -2,8 +2,10 @@ import type { CalendarEventRow, Env, FolderRow, TaskRow } from '../types';
 import { authenticateRequest } from '../lib/authMiddleware';
 import { errorResponse, jsonResponse } from '../lib/validation';
 import { seedDefaultFolders } from '../lib/activity';
+import { gmailFetch } from '../lib/gmailApi';
 
-const FREE_STORAGE_LIMIT_BYTES = 52_428_800; // 50 MB
+const FREE_STORAGE_LIMIT_BYTES = 52_428_800; // 50 MB for custom mailboxes
+const GMAIL_STORAGE_LIMIT_BYTES = 16_106_127_360; // 15 GB Google free tier
 
 export async function handleWorkspaceRoutes(
   request: Request,
@@ -12,92 +14,135 @@ export async function handleWorkspaceRoutes(
 ): Promise<Response | null> {
   const method = request.method.toUpperCase();
 
-  // --- FOLDERS ---
+  // --- FOLDERS / GMAIL LABELS ---
   if (path === '/api/v1/folders') {
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
 
-    if (method === 'GET') {
-      let rows = await env.DB.prepare(
-        'SELECT * FROM folders WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC',
-      )
-        .bind(auth.user.id)
-        .all<FolderRow>();
-
-      if (!rows.results || rows.results.length === 0) {
-        await seedDefaultFolders(env.DB, auth.user.id, Math.floor(Date.now() / 1000));
-        rows = await env.DB.prepare(
+    if (auth.provider === 'gmail') {
+      if (method === 'GET') {
+        const r = await gmailFetch(auth.gmailAccount, env, '/labels');
+        if (!r.ok) return jsonResponse({ folders: [] }, 200, request, env);
+        const data = (await r.json()) as {
+          labels?: Array<{ id: string; name: string; type: string; messagesTotal?: number }>;
+        };
+        const folders = (data.labels || [])
+          .filter((l) => l.type === 'user')
+          .map((l, idx) => ({
+            id: l.id,
+            name: l.name,
+            icon: 'folder',
+            sortOrder: idx,
+            count: l.messagesTotal ?? 0,
+          }));
+        return jsonResponse({ folders }, 200, request, env);
+      }
+      if (method === 'POST') {
+        const body = (await request.json().catch(() => ({}))) as { name?: string };
+        const name = (body.name || '').trim().slice(0, 32);
+        if (!name) return errorResponse('Folder name is required.', 400, request, env);
+        const r = await gmailFetch(auth.gmailAccount, env, '/labels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, labelListVisibility: 'labelShow', messageListVisibility: 'show' }),
+        });
+        if (!r.ok) return errorResponse('Failed to create Gmail label.', r.status, request, env);
+        const created = (await r.json()) as { id: string; name: string };
+        return jsonResponse(
+          { folder: { id: created.id, name: created.name, icon: 'folder', sortOrder: 10, count: 0 } },
+          201,
+          request,
+          env,
+        );
+      }
+    } else {
+      if (method === 'GET') {
+        let rows = await env.DB.prepare(
           'SELECT * FROM folders WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC',
         )
           .bind(auth.user.id)
           .all<FolderRow>();
+
+        if (!rows.results || rows.results.length === 0) {
+          await seedDefaultFolders(env.DB, auth.user.id, Math.floor(Date.now() / 1000));
+          rows = await env.DB.prepare(
+            'SELECT * FROM folders WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC',
+          )
+            .bind(auth.user.id)
+            .all<FolderRow>();
+        }
+
+        const countsRes = await env.DB.prepare(
+          'SELECT folder, COUNT(*) AS cnt FROM emails WHERE user_id = ? GROUP BY folder',
+        )
+          .bind(auth.user.id)
+          .all<{ folder: string; cnt: number }>();
+
+        const countMap = new Map<string, number>();
+        for (const c of countsRes.results || []) {
+          countMap.set(c.folder, c.cnt);
+        }
+
+        return jsonResponse(
+          {
+            folders: (rows.results || []).map((f) => ({
+              id: f.id,
+              name: f.name,
+              icon: f.icon,
+              sortOrder: f.sort_order,
+              count: countMap.get(f.id) || countMap.get(f.name.toLowerCase()) || 0,
+            })),
+          },
+          200,
+          request,
+          env,
+        );
       }
 
-      const countsRes = await env.DB.prepare(
-        'SELECT folder, COUNT(*) AS cnt FROM emails WHERE user_id = ? GROUP BY folder',
-      )
-        .bind(auth.user.id)
-        .all<{ folder: string; cnt: number }>();
+      if (method === 'POST') {
+        let body: { name?: string; icon?: string };
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse('Invalid JSON payload.', 400, request, env);
+        }
+        const name = (body.name || '').trim().slice(0, 32);
+        if (!name) return errorResponse('Folder name is required.', 400, request, env);
+        const icon = (body.icon || 'folder').trim().slice(0, 24);
+        const id = crypto.randomUUID();
+        const now = Math.floor(Date.now() / 1000);
 
-      const countMap = new Map<string, number>();
-      for (const c of countsRes.results || []) {
-        countMap.set(c.folder, c.cnt);
+        await env.DB.prepare(
+          'INSERT INTO folders (id, user_id, name, icon, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+          .bind(id, auth.user.id, name, icon, 10, now)
+          .run();
+
+        return jsonResponse(
+          { folder: { id, name, icon, sortOrder: 10, count: 0 } },
+          201,
+          request,
+          env,
+        );
       }
-
-      return jsonResponse(
-        {
-          folders: (rows.results || []).map((f) => ({
-            id: f.id,
-            name: f.name,
-            icon: f.icon,
-            sortOrder: f.sort_order,
-            count: countMap.get(f.id) || countMap.get(f.name.toLowerCase()) || 0,
-          })),
-        },
-        200,
-        request,
-        env,
-      );
-    }
-
-    if (method === 'POST') {
-      let body: { name?: string; icon?: string };
-      try {
-        body = await request.json();
-      } catch {
-        return errorResponse('Invalid JSON payload.', 400, request, env);
-      }
-      const name = (body.name || '').trim().slice(0, 32);
-      if (!name) return errorResponse('Folder name is required.', 400, request, env);
-      const icon = (body.icon || 'folder').trim().slice(0, 24);
-      const id = crypto.randomUUID();
-      const now = Math.floor(Date.now() / 1000);
-
-      await env.DB.prepare(
-        'INSERT INTO folders (id, user_id, name, icon, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      )
-        .bind(id, auth.user.id, name, icon, 10, now)
-        .run();
-
-      return jsonResponse(
-        { folder: { id, name, icon, sortOrder: 10, count: 0 } },
-        201,
-        request,
-        env,
-      );
     }
   }
 
-  const folderMatch = path.match(/^\/api\/v1\/folders\/([a-zA-Z0-9-]+)$/);
+  const folderMatch = path.match(/^\/api\/v1\/folders\/([^/]+)$/);
   if (method === 'DELETE' && folderMatch) {
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
+    const id = decodeURIComponent(folderMatch[1]);
+    if (auth.provider === 'gmail') {
+      await gmailFetch(auth.gmailAccount, env, `/labels/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      return jsonResponse({ ok: true }, 200, request, env);
+    }
     await env.DB.batch([
       env.DB.prepare("UPDATE emails SET folder = 'inbox' WHERE user_id = ? AND folder = ?").bind(
         auth.user.id,
-        folderMatch[1],
+        id,
       ),
-      env.DB.prepare('DELETE FROM folders WHERE id = ? AND user_id = ?').bind(folderMatch[1], auth.user.id),
+      env.DB.prepare('DELETE FROM folders WHERE id = ? AND user_id = ?').bind(id, auth.user.id),
     ]);
     return jsonResponse({ ok: true }, 200, request, env);
   }
@@ -106,12 +151,16 @@ export async function handleWorkspaceRoutes(
   if (path === '/api/v1/tasks') {
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
+    const isGmail = auth.provider === 'gmail';
+    const ownerId = isGmail ? auth.gmailAccount.id : auth.user.id;
+    const table = isGmail ? 'gmail_tasks' : 'tasks';
+    const col = isGmail ? 'gmail_account_id' : 'user_id';
 
     if (method === 'GET') {
       const rows = await env.DB.prepare(
-        'SELECT * FROM tasks WHERE user_id = ? ORDER BY is_completed ASC, created_at DESC LIMIT 100',
+        `SELECT * FROM ${table} WHERE ${col} = ? ORDER BY is_completed ASC, created_at DESC LIMIT 100`,
       )
-        .bind(auth.user.id)
+        .bind(ownerId)
         .all<TaskRow>();
 
       return jsonResponse(
@@ -147,10 +196,10 @@ export async function handleWorkspaceRoutes(
       const priority = body.priority === 'high' ? 'high' : 'normal';
 
       await env.DB.prepare(
-        `INSERT INTO tasks (id, user_id, title, notes, due_date, is_completed, priority, linked_email_id, created_at)
+        `INSERT INTO ${table} (id, ${col}, title, notes, due_date, is_completed, priority, linked_email_id, created_at)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       )
-        .bind(id, auth.user.id, title, body.notes?.slice(0, 500) || null, body.dueDate || null, priority, body.linkedEmailId || null, now)
+        .bind(id, ownerId, title, body.notes?.slice(0, 500) || null, body.dueDate || null, priority, body.linkedEmailId || null, now)
         .run();
 
       return jsonResponse(
@@ -178,6 +227,10 @@ export async function handleWorkspaceRoutes(
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
     const id = taskMatch[1];
+    const isGmail = auth.provider === 'gmail';
+    const ownerId = isGmail ? auth.gmailAccount.id : auth.user.id;
+    const table = isGmail ? 'gmail_tasks' : 'tasks';
+    const col = isGmail ? 'gmail_account_id' : 'user_id';
 
     if (method === 'PATCH') {
       let body: { isCompleted?: boolean; title?: string; priority?: string };
@@ -186,8 +239,8 @@ export async function handleWorkspaceRoutes(
       } catch {
         return errorResponse('Invalid JSON payload.', 400, request, env);
       }
-      const existing = await env.DB.prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ?')
-        .bind(id, auth.user.id)
+      const existing = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ? AND ${col} = ?`)
+        .bind(id, ownerId)
         .first<TaskRow>();
       if (!existing) return errorResponse('Task not found.', 404, request, env);
 
@@ -195,8 +248,8 @@ export async function handleWorkspaceRoutes(
       const nextTitle = body.title?.trim().slice(0, 180) || existing.title;
       const nextPriority = body.priority === 'high' || body.priority === 'normal' ? body.priority : existing.priority;
 
-      await env.DB.prepare('UPDATE tasks SET is_completed = ?, title = ?, priority = ? WHERE id = ? AND user_id = ?')
-        .bind(nextCompleted, nextTitle, nextPriority, id, auth.user.id)
+      await env.DB.prepare(`UPDATE ${table} SET is_completed = ?, title = ?, priority = ? WHERE id = ? AND ${col} = ?`)
+        .bind(nextCompleted, nextTitle, nextPriority, id, ownerId)
         .run();
 
       return jsonResponse(
@@ -219,7 +272,7 @@ export async function handleWorkspaceRoutes(
     }
 
     if (method === 'DELETE') {
-      await env.DB.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').bind(id, auth.user.id).run();
+      await env.DB.prepare(`DELETE FROM ${table} WHERE id = ? AND ${col} = ?`).bind(id, ownerId).run();
       return jsonResponse({ ok: true, id }, 200, request, env);
     }
   }
@@ -228,12 +281,16 @@ export async function handleWorkspaceRoutes(
   if (path === '/api/v1/calendar') {
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
+    const isGmail = auth.provider === 'gmail';
+    const ownerId = isGmail ? auth.gmailAccount.id : auth.user.id;
+    const table = isGmail ? 'gmail_calendar_events' : 'calendar_events';
+    const col = isGmail ? 'gmail_account_id' : 'user_id';
 
     if (method === 'GET') {
       const rows = await env.DB.prepare(
-        'SELECT * FROM calendar_events WHERE user_id = ? ORDER BY start_at ASC LIMIT 150',
+        `SELECT * FROM ${table} WHERE ${col} = ? ORDER BY start_at ASC LIMIT 150`,
       )
-        .bind(auth.user.id)
+        .bind(ownerId)
         .all<CalendarEventRow>();
 
       return jsonResponse(
@@ -281,10 +338,10 @@ export async function handleWorkspaceRoutes(
       const color = body.color || '#DBEAFE';
 
       await env.DB.prepare(
-        `INSERT INTO calendar_events (id, user_id, title, description, start_at, end_at, location, color, linked_email_id, created_at)
+        `INSERT INTO ${table} (id, ${col}, title, description, start_at, end_at, location, color, linked_email_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-        .bind(id, auth.user.id, title, body.description?.slice(0, 500) || null, startAt, endAt, body.location?.slice(0, 160) || null, color, body.linkedEmailId || null, now)
+        .bind(id, ownerId, title, body.description?.slice(0, 500) || null, startAt, endAt, body.location?.slice(0, 160) || null, color, body.linkedEmailId || null, now)
         .run();
 
       return jsonResponse(
@@ -313,9 +370,13 @@ export async function handleWorkspaceRoutes(
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
     const id = calMatch[1];
+    const isGmail = auth.provider === 'gmail';
+    const ownerId = isGmail ? auth.gmailAccount.id : auth.user.id;
+    const table = isGmail ? 'gmail_calendar_events' : 'calendar_events';
+    const col = isGmail ? 'gmail_account_id' : 'user_id';
 
     if (method === 'DELETE') {
-      await env.DB.prepare('DELETE FROM calendar_events WHERE id = ? AND user_id = ?').bind(id, auth.user.id).run();
+      await env.DB.prepare(`DELETE FROM ${table} WHERE id = ? AND ${col} = ?`).bind(id, ownerId).run();
       return jsonResponse({ ok: true, id }, 200, request, env);
     }
   }
@@ -324,6 +385,19 @@ export async function handleWorkspaceRoutes(
   if (method === 'GET' && path === '/api/v1/storage') {
     const auth = await authenticateRequest(request, env, { touch: true });
     if (!auth) return errorResponse('Unauthorized', 401, request, env);
+
+    if (auth.provider === 'gmail') {
+      return jsonResponse(
+        {
+          usedBytes: 0,
+          limitBytes: GMAIL_STORAGE_LIMIT_BYTES,
+          plan: 'Gmail Sync (Permanent)',
+        },
+        200,
+        request,
+        env,
+      );
+    }
 
     const [emailBytesRow, attBytesRow] = await Promise.all([
       env.DB.prepare(
@@ -341,7 +415,7 @@ export async function handleWorkspaceRoutes(
       {
         usedBytes,
         limitBytes: FREE_STORAGE_LIMIT_BYTES,
-        plan: 'free',
+        plan: '100% Free Permanent',
       },
       200,
       request,

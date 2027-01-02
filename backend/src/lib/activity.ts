@@ -1,19 +1,13 @@
-import type { Env, UserRow } from '../types';
-
-export function getInactivityTtl(env: Env): number {
-  const n = Number(env.INACTIVITY_TTL_SECONDS || 604800);
-  return Number.isFinite(n) && n > 0 ? n : 604800;
-}
-
-export function getOtpTtl(env: Env): number {
-  const n = Number(env.OTP_TTL_SECONDS || 432000);
-  return Number.isFinite(n) && n > 0 ? n : 432000;
-}
+import type { Env, GmailAccountRow, UserRow } from '../types';
 
 export function currentDayKey(epochSec: number): string {
   return new Date(epochSec * 1000).toISOString().slice(0, 10);
 }
 
+/**
+ * Explicitly triggered ONLY when the user manually deletes their own account.
+ * Accounts, emails, and OTPs never auto-expire.
+ */
 export async function purgeUserAccount(db: D1Database, userId: string): Promise<void> {
   await db.batch([
     db.prepare('DELETE FROM attachments WHERE user_id = ?').bind(userId),
@@ -29,9 +23,11 @@ export async function purgeUserAccount(db: D1Database, userId: string): Promise<
   ]);
 }
 
-export async function isUserExpired(user: UserRow, env: Env, now: number): Promise<boolean> {
-  const ttl = getInactivityTtl(env);
-  return now - user.last_active_at >= ttl;
+/**
+ * Accounts are 100% permanent; never auto-expired.
+ */
+export async function isUserExpired(_user: UserRow, _env: Env, _now: number): Promise<boolean> {
+  return false;
 }
 
 export async function touchUserActivity(
@@ -65,20 +61,38 @@ export async function seedDefaultFolders(db: D1Database, userId: string, now: nu
   );
 }
 
-export function toPublicUser(user: UserRow, env: Env, now = Math.floor(Date.now() / 1000)) {
-  const ttl = getInactivityTtl(env);
-  const expiresAt = user.last_active_at + ttl;
-  const remainingSeconds = Math.max(0, expiresAt - now);
+export function toPublicUser(user: UserRow, _env: Env, _now = Math.floor(Date.now() / 1000)) {
   return {
     id: user.id,
     fullName: user.full_name,
     username: user.username,
     email: user.email,
+    provider: 'itsalok' as const,
+    avatarUrl: null as string | null,
+    retentionPolicy: 'permanent' as const,
     createdAt: user.created_at,
     lastActiveAt: user.last_active_at,
-    expiresAt,
-    remainingSeconds,
+    expiresAt: 0,
+    remainingSeconds: 0,
     totalReceived: user.total_received,
     trackersBlocked: user.trackers_blocked,
+  };
+}
+
+export function toPublicGmailUser(acc: GmailAccountRow) {
+  return {
+    id: acc.id,
+    fullName: acc.display_name,
+    username: acc.email.split('@')[0] || acc.email,
+    email: acc.email,
+    provider: 'gmail' as const,
+    avatarUrl: acc.avatar_url,
+    retentionPolicy: 'permanent' as const,
+    createdAt: acc.created_at,
+    lastActiveAt: acc.updated_at,
+    expiresAt: 0,
+    remainingSeconds: 0,
+    totalReceived: 0,
+    trackersBlocked: 0,
   };
 }

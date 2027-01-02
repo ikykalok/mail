@@ -18,7 +18,7 @@ function fromHex(hex: string): Uint8Array {
   return out;
 }
 
-function base64UrlEncode(data: Uint8Array): string {
+export function base64UrlEncode(data: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < data.length; i++) {
     binary += String.fromCharCode(data[i]);
@@ -26,7 +26,7 @@ function base64UrlEncode(data: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function base64UrlDecode(str: string): Uint8Array {
+export function base64UrlDecode(str: string): Uint8Array {
   const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
@@ -105,6 +105,7 @@ export interface JwtPayload {
   sub: string;
   jti: string;
   email: string;
+  provider?: 'itsalok' | 'gmail';
   iat: number;
   exp: number;
 }
@@ -122,7 +123,7 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 export async function signJwt(
   payload: Omit<JwtPayload, 'iat' | 'exp'>,
   secret: string,
-  ttlSeconds = 60 * 60 * 24 * 30,
+  ttlSeconds = 60 * 60 * 24 * 90,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const fullPayload: JwtPayload = {
@@ -157,4 +158,34 @@ export async function verifyJwt(token: string, secret: string): Promise<JwtPaylo
   } catch {
     return null;
   }
+}
+
+async function importAesKey(secretMaterial: string): Promise<CryptoKey> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(secretMaterial));
+  return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptSecret(plaintext: string, secretMaterial: string): Promise<string> {
+  if (!plaintext) return '';
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await importAesKey(secretMaterial);
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    encoder.encode(plaintext),
+  );
+  return `${base64UrlEncode(iv)}.${base64UrlEncode(new Uint8Array(encrypted))}`;
+}
+
+export async function decryptSecret(ciphertext: string, secretMaterial: string): Promise<string> {
+  if (!ciphertext) return '';
+  const parts = ciphertext.split('.');
+  if (parts.length !== 2) {
+    throw new Error('Malformed encrypted token');
+  }
+  const iv = base64UrlDecode(parts[0]);
+  const data = base64UrlDecode(parts[1]);
+  const key = await importAesKey(secretMaterial);
+  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+  return decoder.decode(decrypted);
 }

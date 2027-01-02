@@ -143,8 +143,27 @@ class MailApiClient(private val tokenProvider: () -> String?) {
         execute<Map<String, String>>(buildRequest("/api/v1/emails/$id", "DELETE"))
     }
 
-    suspend fun sendEmail(payload: SendEmailRequest): SendEmailResponse {
-        return execute(buildRequest("/api/v1/emails/send", "POST", json.encodeToString(payload)))
+    fun buildGmailOAuthUrl(ownerToken: String? = null): String {
+        val base = "$baseUrl/api/v1/gmail/oauth/start?platform=android"
+        return if (!ownerToken.isNullOrBlank()) {
+            "$base&ownerToken=${URLEncoder.encode(ownerToken, "UTF-8")}"
+        } else {
+            base
+        }
+    }
+
+    suspend fun exchangeGmailCode(code: String): AuthResponse {
+        val body = json.encodeToString(mapOf("code" to code))
+        return execute(buildRequest("/api/v1/gmail/oauth/exchange", "POST", body))
+    }
+
+    suspend fun sendEmail(
+        payload: SendEmailRequest,
+        provider: String = "itsalok",
+        overrideToken: String? = null,
+    ): SendEmailResponse {
+        val endpoint = if (provider == "gmail") "/api/v1/gmail/send" else "/api/v1/emails/send"
+        return execute(buildRequest(endpoint, "POST", json.encodeToString(payload), overrideToken = overrideToken))
     }
 
     suspend fun createDraft(payload: DraftRequest): DraftResponse {

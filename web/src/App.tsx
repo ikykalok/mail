@@ -101,11 +101,48 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const globalSearchRef = useRef<HTMLInputElement>(null);
+  const inboxCacheRef = useRef<
+    Record<string, { emails: EmailSummary[]; unreadCount: number; otpCount: number; totalCount: number }>
+  >({});
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2600);
   }, []);
+
+  // Handle Google OAuth callback redirect (?gmail_connected=1&code=... or ?gmail_error=...)
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('code');
+    const connected = url.searchParams.get('gmail_connected');
+    const gErr = url.searchParams.get('gmail_error');
+
+    if (gErr) {
+      url.searchParams.delete('gmail_error');
+      window.history.replaceState({}, '', url.pathname + url.search);
+      showToast(decodeURIComponent(gErr));
+      return;
+    }
+
+    if (connected === '1' && code) {
+      url.searchParams.delete('gmail_connected');
+      url.searchParams.delete('code');
+      window.history.replaceState({}, '', url.pathname + url.search);
+      api
+        .exchangeGmailCode(code)
+        .then((res) => {
+          const next = upsertSavedAccount(res.token, res.user, 0);
+          setAccounts(next);
+          setActiveId(res.user.id);
+          setAddAccountModalOpen(false);
+          setSelectedEmail(null);
+          showToast(`Connected ${res.user.email}`);
+        })
+        .catch((err) => {
+          showToast(err instanceof Error ? err.message : 'Failed to connect Gmail');
+        });
+    }
+  }, [showToast]);
 
   const copyText = useCallback(
     async (text: string, label = 'Copied to clipboard') => {
@@ -160,6 +197,15 @@ export function App() {
       else if (categoryFilter === 'attachments') filterParam = 'attachments';
       else if (searchQuery.trim() && categoryFilter === 'all') filterParam = 'search_all';
 
+      const cacheKey = `${activeAccount.user.id}:${folderParam || 'inbox'}:${filterParam}:${sort}:${searchQuery.trim()}`;
+      const cached = inboxCacheRef.current[cacheKey];
+      if (cached) {
+        setEmails(cached.emails);
+        setUnreadCount(cached.unreadCount);
+        setOtpCount(cached.otpCount);
+        setTotalCount(cached.totalCount);
+      }
+
       const [meRes, inboxRes, otpRes, foldersRes, tasksRes, calRes, storageRes] = await Promise.all([
         api.me(),
         api.listEmails({
@@ -174,6 +220,13 @@ export function App() {
         api.listEvents(),
         api.getStorage(),
       ]);
+
+      inboxCacheRef.current[cacheKey] = {
+        emails: inboxRes.emails,
+        unreadCount: inboxRes.unreadCount,
+        otpCount: inboxRes.otpCount,
+        totalCount: inboxRes.totalCount,
+      };
 
       setAccounts((prev) => {
         const updated = prev.map((a) =>
@@ -585,28 +638,31 @@ export function App() {
                     }}
                     onDelete={async () => {
                       if (!selectedEmail) return;
-                      await api.deleteEmail(selectedEmail.id);
-                      setEmails((p) => p.filter((e) => e.id !== selectedEmail.id));
+                      const deletedId = selectedEmail.id;
+                      setEmails((p) => p.filter((e) => e.id !== deletedId));
                       setSelectedEmail(null);
                       showToast('Email deleted');
+                      await api.deleteEmail(deletedId).catch(() => loadWorkspace());
                     }}
                     onToggleStar={async () => {
                       if (!selectedEmail) return;
                       const next = !selectedEmail.isStarred;
-                      await api.patchEmail(selectedEmail.id, { isStarred: next });
+                      const targetId = selectedEmail.id;
                       setSelectedEmail({ ...selectedEmail, isStarred: next });
                       setEmails((p) =>
-                        p.map((e) => (e.id === selectedEmail.id ? { ...e, isStarred: next } : e)),
+                        p.map((e) => (e.id === targetId ? { ...e, isStarred: next } : e)),
                       );
+                      await api.patchEmail(targetId, { isStarred: next }).catch(() => loadWorkspace());
                     }}
                     onToggleRead={async () => {
                       if (!selectedEmail) return;
                       const next = !selectedEmail.isRead;
-                      await api.patchEmail(selectedEmail.id, { isRead: next });
+                      const targetId = selectedEmail.id;
                       setSelectedEmail({ ...selectedEmail, isRead: next });
                       setEmails((p) =>
-                        p.map((e) => (e.id === selectedEmail.id ? { ...e, isRead: next } : e)),
+                        p.map((e) => (e.id === targetId ? { ...e, isRead: next } : e)),
                       );
+                      await api.patchEmail(targetId, { isRead: next }).catch(() => loadWorkspace());
                     }}
                     onMoveToFolder={async (folderId) => {
                       if (!selectedEmail) return;
@@ -737,6 +793,7 @@ export function App() {
       {addAccountModalOpen && (
         <AuthScreen
           isModal
+          ownerToken={activeAccount.token}
           onClose={() => setAddAccountModalOpen(false)}
           onSuccess={(newToken, newUser) => {
             const next = upsertSavedAccount(newToken, newUser, 0);

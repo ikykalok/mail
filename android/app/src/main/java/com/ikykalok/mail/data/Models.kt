@@ -8,13 +8,19 @@ data class UserProfile(
     val fullName: String,
     val username: String,
     val email: String,
-    val createdAt: Long,
-    val lastActiveAt: Long,
-    val expiresAt: Long,
-    val remainingSeconds: Long,
+    val provider: String = "itsalok",
+    val avatarUrl: String? = null,
+    val retentionPolicy: String = "permanent",
+    val createdAt: Long = 0L,
+    val lastActiveAt: Long = 0L,
+    val expiresAt: Long = 0L,
+    val remainingSeconds: Long = 0L,
     val totalReceived: Int = 0,
     val trackersBlocked: Int = 0,
-)
+) {
+    val isGmail: Boolean
+        get() = provider == "gmail" || email.endsWith("@gmail.com", ignoreCase = true)
+}
 
 @Serializable
 data class UserStats(
@@ -172,6 +178,7 @@ data class SendEmailResponse(
     val ok: Boolean = true,
     val id: String = "",
     val deliveryStatus: String = "delivered",
+    val sentVia: String? = null,
     val internalDelivered: List<String> = emptyList(),
     val missingInternal: List<String> = emptyList(),
     val notice: String? = null,

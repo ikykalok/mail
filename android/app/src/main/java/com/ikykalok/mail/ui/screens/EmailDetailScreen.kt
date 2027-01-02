@@ -338,7 +338,7 @@ fun EmailDetailScreen(
                 }
             }
 
-            if (sanitized.trackersRemoved > 0 || email.hasExternalImages) {
+            if (sanitized.trackersBlocked > 0 || email.hasExternalImages) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
@@ -352,7 +352,7 @@ fun EmailDetailScreen(
                     Icon(Icons.Outlined.Shield, contentDescription = null, tint = WorkspaceColors.MintInk, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (allowExternalImages) "External images shown • Tap to block" else "${sanitized.trackersRemoved} trackers blocked • Tap to load images",
+                        text = if (allowExternalImages) "External images shown • Tap to block" else "${sanitized.trackersBlocked} trackers blocked • Tap to load images",
                         fontSize = 11.sp,
                         color = WorkspaceColors.SlateGray,
                     )
@@ -381,7 +381,7 @@ fun EmailDetailScreen(
                           body { font-family: sans-serif; color: #1F2937; font-size: 14px; line-height: 1.65; margin: 0; padding: 0; word-break: break-word; }
                           a { color: #2563EB; } img { max-width: 100%; height: auto; border-radius: 8px; }
                           blockquote { border-left: 3px solid #E5E7EB; margin: 8px 0; padding-left: 10px; color: #6B7280; }
-                        </style></head><body>${sanitized.sanitizedHtml}</body></html>
+                        </style></head><body>${sanitized.safeHtml}</body></html>
                     """.trimIndent()
                     view.loadDataWithBaseURL(null, wrapped, "text/html", "UTF-8", null)
                 },

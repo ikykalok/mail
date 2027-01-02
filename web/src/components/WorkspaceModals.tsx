@@ -85,10 +85,6 @@ export function SettingsModal({
   onDeleteAccount: () => Promise<void>;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const nowSec = Math.floor(Date.now() / 1000);
-  const diff = Math.max(0, user.expiresAt - nowSec);
-  const days = Math.floor(diff / 86400);
-  const hours = Math.floor((diff % 86400) / 3600);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#111827]/35 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
@@ -104,29 +100,26 @@ export function SettingsModal({
         </div>
 
         <div className="p-5 space-y-5 overflow-y-auto">
-          {/* Account Activity & Retention (ONLY here inside Settings) */}
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
+          {/* Permanent Storage & Privacy */}
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#16A34A]" /> Account Activity &amp; Retention
+                <CheckCircle2 className="w-4 h-4 text-[#16A34A]" /> Storage &amp; Privacy Policy
               </span>
               <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-bold">
-                Auto-Refreshed
+                Permanent Mailbox
               </span>
             </div>
             <p className="text-xs text-[#475569]">
-              Active • Auto-refreshes silently whenever you use My Mail •{' '}
-              <strong>{days}d {hours}h</strong> remaining before inactivity recycle.
-            </p>
-            <p className="text-[11px] text-[#64748B]">
-              OTP verification codes auto-expire and wipe cleanly after <strong>5 days</strong>.
+              Your accounts, emails, attachments, and extracted OTPs are{' '}
+              <strong>never auto-deleted</strong>. Everything stays until you manually delete it.
             </p>
           </div>
 
-          {/* Linked Multi-Mail Accounts */}
+          {/* Unlimited Multi-Mail Accounts */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#111827]">Linked @itsalok.in Accounts ({accounts.length})</span>
+              <span className="text-xs font-bold text-[#111827]">Connected Mailboxes ({accounts.length})</span>
               <button
                 type="button"
                 onClick={() => {
@@ -149,7 +142,12 @@ export function SettingsModal({
                   className="px-3.5 py-2.5 flex items-center justify-between hover:bg-[#F9FAFB] cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <UserAvatar name={acc.user.fullName} seed={acc.user.email} size={32} />
+                    <UserAvatar
+                      name={acc.user.fullName}
+                      seed={acc.user.email}
+                      avatarUrl={acc.user.avatarUrl}
+                      size={32}
+                    />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#111827] truncate">{acc.user.fullName}</p>
                       <p className="text-[11px] text-[#6B7280] truncate">{acc.user.email}</p>

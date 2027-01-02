@@ -103,7 +103,12 @@ export function SidebarNav({
             title="Click to copy email address"
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
-            <UserAvatar name={user.fullName} seed={user.email} size={34} />
+            <UserAvatar
+              name={user.fullName}
+              seed={user.email}
+              avatarUrl={user.avatarUrl}
+              size={34}
+            />
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-[#111827] truncate leading-tight">{user.fullName}</p>
               <p className="text-[11px] text-[#6B7280] truncate">{user.email}</p>

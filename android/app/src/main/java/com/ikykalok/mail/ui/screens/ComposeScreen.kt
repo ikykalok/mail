@@ -116,6 +116,7 @@ fun ComposeScreen(
         scope.launch {
             sending = true
             try {
+                val senderProvider = if (activeAccount.user.isGmail) "gmail" else "itsalok"
                 val res = apiClient.sendEmail(
                     SendEmailRequest(
                         to = toList,
@@ -128,6 +129,8 @@ fun ComposeScreen(
                         draftId = initial.draftId,
                         attachments = attachments,
                     ),
+                    provider = senderProvider,
+                    overrideToken = activeAccount.token,
                 )
                 onSent(res)
             } catch (t: Throwable) {
@@ -396,7 +399,7 @@ fun ComposeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "@itsalok.in delivers instantly",
+                text = if (activeAccount.user.isGmail) "Sending via Google Gmail API" else "@itsalok.in via Resend & Internal",
                 fontSize = 11.sp,
                 color = WorkspaceColors.SlateGray,
             )

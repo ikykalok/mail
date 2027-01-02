@@ -7,6 +7,9 @@ export interface UserProfile {
   fullName: string;
   username: string;
   email: string;
+  provider?: 'itsalok' | 'gmail';
+  avatarUrl?: string | null;
+  retentionPolicy?: 'permanent';
   createdAt: number;
   lastActiveAt: number;
   expiresAt: number;
@@ -320,21 +323,41 @@ export const api = {
       attachments?: Array<{ filename: string; contentType: string; contentBase64: string }>;
     },
     overrideToken?: string,
+    provider: 'itsalok' | 'gmail' = 'itsalok',
   ) {
+    const endpoint = provider === 'gmail' ? '/api/v1/gmail/send' : '/api/v1/emails/send';
     return apiFetch<{
       ok: boolean;
       id: string;
       deliveryStatus: string;
+      sentVia?: string;
       internalDelivered: number;
       missingInternal: string[];
       notice?: string;
     }>(
-      '/api/v1/emails/send',
+      endpoint,
       {
         method: 'POST',
         body: JSON.stringify(payload),
       },
       overrideToken,
+    );
+  },
+
+  startGmailOAuth(ownerToken?: string | null) {
+    const url = new URL(`${API_BASE_URL}/api/v1/gmail/oauth/start`);
+    url.searchParams.set('platform', 'web');
+    if (ownerToken) url.searchParams.set('ownerToken', ownerToken);
+    window.location.href = url.toString();
+  },
+
+  exchangeGmailCode(code: string) {
+    return apiFetch<{ token: string; user: UserProfile; activityDays: string[] }>(
+      '/api/v1/gmail/oauth/exchange',
+      {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      },
     );
   },
 

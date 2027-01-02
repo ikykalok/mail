@@ -1,6 +1,13 @@
 import type { AttachmentFullRow, AttachmentMetaRow, EmailRow, Env } from '../types';
 import { authenticateRequest } from '../lib/authMiddleware';
 import { corsHeaders, errorResponse, jsonResponse } from '../lib/validation';
+import { base64UrlDecode } from '../lib/crypto';
+import {
+  formatGmailMessageDetail,
+  gmailFetch,
+  listGmailMessages,
+} from '../lib/gmailApi';
+import type { GmailRawMessage } from '../lib/gmailApi';
 
 function base64ToUint8(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -13,10 +20,9 @@ function base64ToUint8(b64: string): Uint8Array {
 
 export function formatEmailSummary(
   row: EmailRow,
-  now: number,
+  _now: number,
   attachments: AttachmentMetaRow[] = [],
 ) {
-  const otpValid = row.otp_code && row.otp_expires_at && row.otp_expires_at > now;
   return {
     id: row.id,
     fromName: row.from_name,
@@ -26,9 +32,9 @@ export function formatEmailSummary(
     ccAddresses: row.cc_addresses,
     subject: row.subject,
     snippet: row.snippet,
-    otpCode: otpValid ? row.otp_code : null,
+    otpCode: row.otp_code || null,
     verificationUrl: row.verification_url,
-    otpExpiresAt: otpValid ? row.otp_expires_at : null,
+    otpExpiresAt: null,
     trackersBlocked: row.trackers_blocked,
     hasExternalImages: row.has_external_images === 1,
     isRead: row.is_read === 1,
@@ -47,6 +53,7 @@ export function formatEmailSummary(
       sizeBytes: a.size_bytes,
     })),
     receivedAt: row.received_at,
+    retentionPolicy: 'permanent' as const,
   };
 }
 
@@ -81,17 +88,47 @@ export async function handleInboxRoutes(
 ): Promise<Response | null> {
   const method = request.method.toUpperCase();
 
-  // GET /api/v1/attachments/:id (download real attachment)
-  const attMatch = path.match(/^\/api\/v1\/attachments\/([a-zA-Z0-9-]+)$/);
+  // GET /api/v1/attachments/:id
+  const attMatch = path.match(/^\/api\/v1\/attachments\/([^/]+)$/);
   if (method === 'GET' && attMatch) {
     const auth = await authenticateRequest(request, env, { allowQueryToken: true, touch: true });
-    if (!auth) {
-      return errorResponse('Unauthorized', 401, request, env);
+    if (!auth) return errorResponse('Unauthorized', 401, request, env);
+
+    const rawId = decodeURIComponent(attMatch[1]);
+    if (auth.provider === 'gmail') {
+      const parts = rawId.split('__att__');
+      if (parts.length < 2) return errorResponse('Attachment not found.', 404, request, env);
+      const msgId = parts[0];
+      const rest = parts[1].split('__');
+      const attId = rest[0];
+      const url = new URL(request.url);
+      const filename = url.searchParams.get('filename') || (rest[1] ? decodeURIComponent(rest[1]) : 'attachment.bin');
+      const mime = url.searchParams.get('mime') || 'application/octet-stream';
+
+      const r = await gmailFetch(
+        auth.gmailAccount,
+        env,
+        `/messages/${encodeURIComponent(msgId)}/attachments/${encodeURIComponent(attId)}`,
+      );
+      if (!r.ok) return errorResponse('Attachment not found.', 404, request, env);
+      const j = (await r.json()) as { data?: string };
+      const bytes = j.data ? base64UrlDecode(j.data) : new Uint8Array(0);
+      const safeName = filename.replace(/["\r\n]/g, '_');
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': mime,
+          'Content-Disposition': `attachment; filename="${safeName}"`,
+          'Content-Length': String(bytes.byteLength),
+          ...corsHeaders(request, env),
+        },
+      });
     }
+
     const row = await env.DB.prepare(
       'SELECT * FROM attachments WHERE id = ? AND user_id = ?',
     )
-      .bind(attMatch[1], auth.user.id)
+      .bind(rawId, auth.user.id)
       .first<AttachmentFullRow>();
 
     if (!row) {
@@ -111,12 +148,10 @@ export async function handleInboxRoutes(
     });
   }
 
-  // GET /api/v1/emails/stream (SSE realtime inbox updates)
+  // GET /api/v1/emails/stream
   if (method === 'GET' && path === '/api/v1/emails/stream') {
     const auth = await authenticateRequest(request, env, { allowQueryToken: true, touch: true });
-    if (!auth) {
-      return errorResponse('Unauthorized', 401, request, env);
-    }
+    if (!auth) return errorResponse('Unauthorized', 401, request, env);
 
     const url = new URL(request.url);
     let lastSeen = Number(url.searchParams.get('since') || 0);
@@ -124,6 +159,7 @@ export async function handleInboxRoutes(
       lastSeen = Math.floor(Date.now() / 1000) - 5;
     }
 
+    const accountEmail = auth.provider === 'gmail' ? auth.gmailAccount.email : auth.user.email;
     const encoder = new TextEncoder();
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
@@ -132,41 +168,51 @@ export async function handleInboxRoutes(
       try {
         await writer.write(encoder.encode('retry: 1500\n\n'));
         await writer.write(
-          encoder.encode(`event: connected\ndata: ${JSON.stringify({ email: auth.user.email, lastSeen })}\n\n`),
+          encoder.encode(`event: connected\ndata: ${JSON.stringify({ email: accountEmail, lastSeen })}\n\n`),
         );
 
-        const maxIterations = 16;
+        const maxIterations = auth.provider === 'gmail' ? 6 : 16;
+        const sleepMs = auth.provider === 'gmail' ? 4000 : 1500;
         for (let i = 0; i < maxIterations; i++) {
           if (request.signal.aborted) break;
-
           const now = Math.floor(Date.now() / 1000);
-          const rows = await env.DB.prepare(
-            `SELECT * FROM emails WHERE user_id = ? AND folder = 'inbox' AND received_at > ? ORDER BY received_at ASC LIMIT 20`,
-          )
-            .bind(auth.user.id, lastSeen)
-            .all<EmailRow>();
 
-          const items = rows.results || [];
-          if (items.length > 0) {
-            const attMap = await fetchAttachmentsMap(
-              env.DB,
-              auth.user.id,
-              items.map((r) => r.id),
-            );
-            for (const row of items) {
-              if (row.received_at > lastSeen) {
-                lastSeen = row.received_at;
-              }
-              const payload = formatEmailSummary(row, now, attMap.get(row.id) || []);
-              await writer.write(
-                encoder.encode(`event: new_email\ndata: ${JSON.stringify(payload)}\n\n`),
-              );
+          if (auth.provider === 'gmail') {
+            const gRes = await listGmailMessages(auth.gmailAccount, env, { folder: 'inbox', limit: 8 }).catch(() => null);
+            const fresh = (gRes?.emails || []).filter((e) => e.receivedAt > lastSeen).reverse();
+            for (const item of fresh) {
+              if (item.receivedAt > lastSeen) lastSeen = item.receivedAt;
+              await writer.write(encoder.encode(`event: new_email\ndata: ${JSON.stringify(item)}\n\n`));
             }
-          } else if (i % 4 === 3) {
-            await writer.write(encoder.encode(`event: ping\ndata: ${JSON.stringify({ ts: now })}\n\n`));
+          } else {
+            const rows = await env.DB.prepare(
+              `SELECT * FROM emails WHERE user_id = ? AND folder = 'inbox' AND received_at > ? ORDER BY received_at ASC LIMIT 20`,
+            )
+              .bind(auth.user.id, lastSeen)
+              .all<EmailRow>();
+
+            const items = rows.results || [];
+            if (items.length > 0) {
+              const attMap = await fetchAttachmentsMap(
+                env.DB,
+                auth.user.id,
+                items.map((r) => r.id),
+              );
+              for (const row of items) {
+                if (row.received_at > lastSeen) {
+                  lastSeen = row.received_at;
+                }
+                const payload = formatEmailSummary(row, now, attMap.get(row.id) || []);
+                await writer.write(
+                  encoder.encode(`event: new_email\ndata: ${JSON.stringify(payload)}\n\n`),
+                );
+              }
+            } else if (i % 4 === 3) {
+              await writer.write(encoder.encode(`event: ping\ndata: ${JSON.stringify({ ts: now })}\n\n`));
+            }
           }
 
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await new Promise((resolve) => setTimeout(resolve, sleepMs));
         }
       } catch {
         // Client disconnected cleanly
@@ -195,17 +241,27 @@ export async function handleInboxRoutes(
   // GET /api/v1/emails
   if (method === 'GET' && path === '/api/v1/emails') {
     const auth = await authenticateRequest(request, env, { touch: true });
-    if (!auth) {
-      return errorResponse('Unauthorized', 401, request, env);
-    }
+    if (!auth) return errorResponse('Unauthorized', 401, request, env);
 
     const url = new URL(request.url);
     const filter = (url.searchParams.get('filter') || 'all').toLowerCase();
     const folder = (url.searchParams.get('folder') || '').trim();
     const q = (url.searchParams.get('q') || '').trim().toLowerCase();
     const sort = (url.searchParams.get('sort') || 'newest').toLowerCase();
-    const since = Number(url.searchParams.get('since') || 0);
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 60)));
+
+    if (auth.provider === 'gmail') {
+      const data = await listGmailMessages(auth.gmailAccount, env, {
+        folder: folder || 'inbox',
+        filter,
+        q: url.searchParams.get('q') || '',
+        limit: Math.min(35, limit),
+      });
+      if (sort === 'oldest') data.emails.reverse();
+      return jsonResponse(data, 200, request, env);
+    }
+
+    const since = Number(url.searchParams.get('since') || 0);
     const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
     const now = Math.floor(Date.now() / 1000);
 
@@ -216,7 +272,6 @@ export async function handleInboxRoutes(
       conditions.push('folder = ?');
       bindings.push(folder);
     } else if (!folder && filter !== 'sent' && filter !== 'drafts') {
-      // Default inbox view excludes sent/drafts/trash/spam unless explicitly searching all
       if (filter !== 'search_all') {
         conditions.push("folder NOT IN ('sent', 'drafts', 'trash', 'spam')");
       }
@@ -234,12 +289,10 @@ export async function handleInboxRoutes(
       conditions.push('is_important = 1');
     } else if (filter === 'attachments') {
       conditions.push('has_attachments = 1');
-    } else if (filter === 'otps') {
-      conditions.push('otp_code IS NOT NULL AND otp_expires_at > ?');
-      bindings.push(now);
+    } else if (filter === 'otps' || filter === 'otp') {
+      conditions.push('otp_code IS NOT NULL');
     } else if (filter === 'others') {
-      conditions.push('(otp_code IS NULL OR otp_expires_at <= ?)');
-      bindings.push(now);
+      conditions.push('otp_code IS NULL');
     }
 
     if (q) {
@@ -270,8 +323,8 @@ export async function handleInboxRoutes(
       env.DB.prepare("SELECT COUNT(*) AS cnt FROM emails WHERE user_id = ? AND folder = 'inbox' AND is_read = 0")
         .bind(auth.user.id)
         .first<{ cnt: number }>(),
-      env.DB.prepare('SELECT COUNT(*) AS cnt FROM otps WHERE user_id = ? AND expires_at > ?')
-        .bind(auth.user.id, now)
+      env.DB.prepare('SELECT COUNT(*) AS cnt FROM otps WHERE user_id = ?')
+        .bind(auth.user.id)
         .first<{ cnt: number }>(),
       env.DB.prepare("SELECT COUNT(*) AS cnt FROM emails WHERE user_id = ? AND folder NOT IN ('sent', 'drafts', 'trash', 'spam')")
         .bind(auth.user.id)
@@ -294,12 +347,10 @@ export async function handleInboxRoutes(
   }
 
   // PATCH /api/v1/emails/:id/move
-  const moveMatch = path.match(/^\/api\/v1\/emails\/([a-zA-Z0-9-]+)\/move$/);
+  const moveMatch = path.match(/^\/api\/v1\/emails\/([^/]+)\/move$/);
   if (method === 'PATCH' && moveMatch) {
     const auth = await authenticateRequest(request, env, { touch: true });
-    if (!auth) {
-      return errorResponse('Unauthorized', 401, request, env);
-    }
+    if (!auth) return errorResponse('Unauthorized', 401, request, env);
     let body: { folder?: string };
     try {
       body = await request.json();
@@ -307,6 +358,32 @@ export async function handleInboxRoutes(
       return errorResponse('Invalid JSON payload.', 400, request, env);
     }
     const targetFolder = (body.folder || 'inbox').trim().slice(0, 64);
+
+    if (auth.provider === 'gmail') {
+      const msgId = decodeURIComponent(moveMatch[1]);
+      const addLabelIds: string[] = [];
+      const removeLabelIds: string[] = [];
+      if (targetFolder === 'archive') removeLabelIds.push('INBOX');
+      else if (targetFolder === 'spam') {
+        addLabelIds.push('SPAM');
+        removeLabelIds.push('INBOX');
+      } else if (targetFolder === 'trash') {
+        addLabelIds.push('TRASH');
+        removeLabelIds.push('INBOX');
+      } else if (targetFolder === 'inbox') {
+        addLabelIds.push('INBOX');
+        removeLabelIds.push('SPAM', 'TRASH');
+      } else {
+        addLabelIds.push(targetFolder);
+      }
+      await gmailFetch(auth.gmailAccount, env, `/messages/${encodeURIComponent(msgId)}/modify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addLabelIds, removeLabelIds }),
+      });
+      return jsonResponse({ ok: true, id: msgId, folder: targetFolder }, 200, request, env);
+    }
+
     await env.DB.prepare('UPDATE emails SET folder = ? WHERE id = ? AND user_id = ?')
       .bind(targetFolder, moveMatch[1], auth.user.id)
       .run();
@@ -314,12 +391,58 @@ export async function handleInboxRoutes(
   }
 
   // Match /api/v1/emails/:id
-  const detailMatch = path.match(/^\/api\/v1\/emails\/([a-zA-Z0-9-]+)$/);
+  const detailMatch = path.match(/^\/api\/v1\/emails\/([^/]+)$/);
   if (detailMatch) {
-    const emailId = detailMatch[1];
+    const emailId = decodeURIComponent(detailMatch[1]);
     const auth = await authenticateRequest(request, env, { touch: true });
-    if (!auth) {
-      return errorResponse('Unauthorized', 401, request, env);
+    if (!auth) return errorResponse('Unauthorized', 401, request, env);
+
+    if (auth.provider === 'gmail') {
+      if (method === 'GET') {
+        const r = await gmailFetch(auth.gmailAccount, env, `/messages/${encodeURIComponent(emailId)}?format=full`);
+        if (!r.ok) return errorResponse('Email not found.', 404, request, env);
+        const raw = (await r.json()) as GmailRawMessage;
+        const detail = formatGmailMessageDetail(raw, auth.gmailAccount.email);
+        const url = new URL(request.url);
+        if (url.searchParams.get('markRead') !== 'false' && !detail.isRead) {
+          await gmailFetch(auth.gmailAccount, env, `/messages/${encodeURIComponent(emailId)}/modify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ removeLabelIds: ['UNREAD'] }),
+          });
+          detail.isRead = true;
+        }
+        return jsonResponse({ email: detail }, 200, request, env);
+      }
+      if (method === 'PATCH') {
+        const body = (await request.json().catch(() => ({}))) as { isRead?: boolean; isStarred?: boolean; folder?: string };
+        const addLabelIds: string[] = [];
+        const removeLabelIds: string[] = [];
+        if (body.isRead === true) removeLabelIds.push('UNREAD');
+        if (body.isRead === false) addLabelIds.push('UNREAD');
+        if (body.isStarred === true) addLabelIds.push('STARRED');
+        if (body.isStarred === false) removeLabelIds.push('STARRED');
+        if (body.folder === 'archive') removeLabelIds.push('INBOX');
+        if (body.folder === 'spam') {
+          addLabelIds.push('SPAM');
+          removeLabelIds.push('INBOX');
+        }
+        const r = await gmailFetch(auth.gmailAccount, env, `/messages/${encodeURIComponent(emailId)}/modify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ addLabelIds, removeLabelIds }),
+        });
+        if (!r.ok) return errorResponse('Failed to update email.', r.status, request, env);
+        const updated = (await r.json()) as GmailRawMessage;
+        return jsonResponse({ email: formatGmailMessageDetail(updated, auth.gmailAccount.email) }, 200, request, env);
+      }
+      if (method === 'DELETE') {
+        await gmailFetch(auth.gmailAccount, env, `/messages/${encodeURIComponent(emailId)}/trash`, {
+          method: 'POST',
+        });
+        return jsonResponse({ ok: true, id: emailId }, 200, request, env);
+      }
+      return null;
     }
 
     const row = await env.DB.prepare('SELECT * FROM emails WHERE id = ? AND user_id = ?')

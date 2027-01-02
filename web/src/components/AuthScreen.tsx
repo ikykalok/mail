@@ -2,12 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Check, Dices, Eye, EyeOff, Lock, Mail, User, X } from 'lucide-react';
 import { api, UserProfile } from '../lib/api';
 
-interface AuthScreenProps {
-  isModal?: boolean;
-  onClose?: () => void;
-  onSuccess: (token: string, user: UserProfile) => void;
-}
-
 const ADJECTIVES = ['alex', 'nova', 'mint', 'pixel', 'sky', 'crisp', 'lucky', 'calm', 'clear'];
 const NOUNS = ['mail', 'dev', 'cloud', 'desk', 'work', 'hq', 'box', 'note', 'hub'];
 
@@ -18,7 +12,17 @@ function generateRandomHandle(): string {
   return `${a}.${n}${num}`;
 }
 
-export function AuthScreen({ isModal = false, onClose, onSuccess }: AuthScreenProps) {
+export function AuthScreen({
+  isModal = false,
+  ownerToken,
+  onClose,
+  onSuccess,
+}: {
+  isModal?: boolean;
+  ownerToken?: string | null;
+  onClose?: () => void;
+  onSuccess: (token: string, user: UserProfile) => void;
+}) {
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
@@ -111,9 +115,26 @@ export function AuthScreen({ isModal = false, onClose, onSuccess }: AuthScreenPr
       </h1>
       <p className="mt-1 text-xs text-[#6B7280]">
         {mode === 'signup'
-          ? 'Receive, send, organize folders, track tasks & OTPs in one workspace.'
-          : 'Add or switch to another @itsalok.in mailbox instantaneously.'}
+          ? 'Permanent free workspace — combine unlimited @itsalok.in and Gmail accounts.'
+          : 'Attach another permanent @itsalok.in or Gmail account to your rail.'}
       </p>
+
+      <button
+        type="button"
+        onClick={() => api.startGmailOAuth(ownerToken)}
+        className="mt-4 w-full h-10 rounded-xl border border-[#E2E5EB] bg-white hover:bg-[#F9FAFB] text-xs font-semibold text-[#111827] flex items-center justify-center gap-2.5 shadow-xs transition-colors"
+      >
+        <span className="w-4 h-4 rounded-full bg-[#EA4335] text-white text-[10px] font-bold flex items-center justify-center">
+          G
+        </span>
+        <span>Continue with Google (Connect Gmail)</span>
+      </button>
+
+      <div className="mt-4 flex items-center gap-2 text-[11px] text-[#9CA3AF]">
+        <span className="flex-1 h-px bg-[#EAECEF]" />
+        <span>or use custom @itsalok.in</span>
+        <span className="flex-1 h-px bg-[#EAECEF]" />
+      </div>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
         {mode === 'signup' ? (

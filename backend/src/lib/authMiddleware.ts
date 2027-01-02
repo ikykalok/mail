@@ -1,19 +1,31 @@
-import type { AuthContext, Env, UserRow } from '../types';
+import type { Env, GmailAccountRow, UserRow } from '../types';
 import { verifyJwt } from './crypto';
-import { isUserExpired, purgeUserAccount, touchUserActivity } from './activity';
+import { touchUserActivity } from './activity';
 
-const ACTIVITY_THROTTLE_SECONDS = 300; // 5 minutes
+export type AuthContext =
+  | {
+      provider: 'itsalok';
+      user: UserRow;
+      sessionId: string;
+    }
+  | {
+      provider: 'gmail';
+      gmailAccount: GmailAccountRow;
+      sessionId: string;
+    };
 
 export async function authenticateRequest(
   request: Request,
   env: Env,
   options: { allowQueryToken?: boolean; touch?: boolean; forceTouch?: boolean } = {},
 ): Promise<AuthContext | null> {
+  const { allowQueryToken = false, touch = true, forceTouch = false } = options;
   let token = '';
+
   const authHeader = request.headers.get('Authorization') || '';
   if (authHeader.startsWith('Bearer ')) {
     token = authHeader.slice(7).trim();
-  } else if (options.allowQueryToken) {
+  } else if (allowQueryToken) {
     const url = new URL(request.url);
     token = (url.searchParams.get('token') || '').trim();
   }
@@ -24,6 +36,19 @@ export async function authenticateRequest(
   if (!payload) return null;
 
   const now = Math.floor(Date.now() / 1000);
+
+  if (payload.provider === 'gmail') {
+    const gmailAccount = await env.DB.prepare('SELECT * FROM gmail_accounts WHERE id = ?')
+      .bind(payload.sub)
+      .first<GmailAccountRow>();
+    if (!gmailAccount) return null;
+    return {
+      provider: 'gmail',
+      gmailAccount,
+      sessionId: payload.jti,
+    };
+  }
+
   const session = await env.DB.prepare(
     'SELECT id, user_id, expires_at FROM sessions WHERE id = ? AND user_id = ?',
   )
@@ -40,18 +65,11 @@ export async function authenticateRequest(
 
   if (!user) return null;
 
-  if (await isUserExpired(user, env, now)) {
-    await purgeUserAccount(env.DB, user.id);
-    return null;
+  // Track informational activity timestamp (throttled every 5 min); never deletes users
+  if (forceTouch || (touch && now - user.last_active_at >= 300)) {
+    await touchUserActivity(env.DB, user.id, now);
+    user.last_active_at = now;
   }
 
-  // Silent automatic activity refresh (throttled to once every 5 minutes unless forced)
-  if (options.touch !== false) {
-    if (options.forceTouch || now - user.last_active_at >= ACTIVITY_THROTTLE_SECONDS) {
-      const updatedAt = await touchUserActivity(env.DB, user.id, now);
-      user.last_active_at = updatedAt;
-    }
-  }
-
-  return { user, sessionId: session.id };
+  return { provider: 'itsalok', user, sessionId: session.id };
 }

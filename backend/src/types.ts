@@ -3,10 +3,13 @@ export interface Env {
   JWT_SECRET: string;
   EMAIL_DOMAIN: string;
   WEB_ORIGIN: string;
-  INACTIVITY_TTL_SECONDS: string;
-  OTP_TTL_SECONDS: string;
+  INACTIVITY_TTL_SECONDS?: string;
+  OTP_TTL_SECONDS?: string;
   RESEND_API_KEY?: string;
   BREVO_API_KEY?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  TOKEN_ENCRYPTION_KEY?: string;
 }
 
 export interface UserRow {
@@ -19,6 +22,21 @@ export interface UserRow {
   last_active_at: number;
   total_received: number;
   trackers_blocked: number;
+}
+
+export interface GmailAccountRow {
+  id: string;
+  owner_user_id: string | null;
+  google_sub: string;
+  email: string;
+  display_name: string;
+  avatar_url: string | null;
+  encrypted_access_token: string;
+  encrypted_refresh_token: string;
+  token_expires_at: number;
+  history_id: string | null;
+  created_at: number;
+  updated_at: number;
 }
 
 export interface EmailRow {
@@ -110,9 +128,4 @@ export interface OtpRow {
   subject: string;
   created_at: number;
   expires_at: number;
-}
-
-export interface AuthContext {
-  user: UserRow;
-  sessionId: string;
 }

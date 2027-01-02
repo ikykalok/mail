@@ -2,6 +2,8 @@ import type { EmailRow, Env } from '../types';
 import { authenticateRequest } from '../lib/authMiddleware';
 import { errorResponse, jsonResponse } from '../lib/validation';
 import { detectImportance } from '../emailHandler';
+import { formatGmailMessageDetail, gmailFetch } from '../lib/gmailApi';
+import type { GmailRawMessage } from '../lib/gmailApi';
 
 function summarizeText(subject: string, textBody: string): string[] {
   const clean = textBody.replace(/\s+/g, ' ').trim();
@@ -67,13 +69,26 @@ export async function handleAiRoutes(
     let otpCode: string | null = null;
 
     if (body.emailId) {
-      const row = await env.DB.prepare('SELECT * FROM emails WHERE id = ? AND user_id = ?')
-        .bind(body.emailId, auth.user.id)
-        .first<EmailRow>();
-      if (!row) return errorResponse('Email not found.', 404, request, env);
-      subject = row.subject;
-      textBody = row.text_body;
-      otpCode = row.otp_code;
+      if (auth.provider === 'gmail') {
+        const r = await gmailFetch(
+          auth.gmailAccount,
+          env,
+          `/messages/${encodeURIComponent(body.emailId)}?format=full`,
+        );
+        if (!r.ok) return errorResponse('Email not found.', 404, request, env);
+        const detail = formatGmailMessageDetail((await r.json()) as GmailRawMessage, auth.gmailAccount.email);
+        subject = detail.subject;
+        textBody = detail.textBody;
+        otpCode = detail.otpCode;
+      } else {
+        const row = await env.DB.prepare('SELECT * FROM emails WHERE id = ? AND user_id = ?')
+          .bind(body.emailId, auth.user.id)
+          .first<EmailRow>();
+        if (!row) return errorResponse('Email not found.', 404, request, env);
+        subject = row.subject;
+        textBody = row.text_body;
+        otpCode = row.otp_code;
+      }
     }
 
     const isImportant = detectImportance(subject, textBody, otpCode);
@@ -98,7 +113,7 @@ export async function handleAiRoutes(
       ? { title: subject.slice(0, 80) }
       : null;
 
-    if (body.emailId) {
+    if (body.emailId && auth.provider === 'itsalok') {
       await env.DB.prepare('UPDATE emails SET ai_summary = ?, is_important = ? WHERE id = ? AND user_id = ?')
         .bind(bullets.join(' • '), isImportant ? 1 : 0, body.emailId, auth.user.id)
         .run();

@@ -1,5 +1,7 @@
 package com.ikykalok.mail.ui.screens
 
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -42,9 +45,11 @@ import kotlinx.coroutines.launch
 fun AuthScreen(
     apiClient: MailApiClient,
     isAddingAccount: Boolean = false,
+    ownerToken: String? = null,
     onCancelAdd: (() -> Unit)? = null,
     onAuthenticated: (AuthResponse) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isSignup by remember { mutableStateOf(true) }
     var fullName by remember { mutableStateOf("") }
@@ -229,16 +234,65 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (isSignup) {
-                        "Send & receive emails, smart OTP extraction, folders, tasks & calendar — free forever."
+                        "Permanent free workspace — combine unlimited Gmail and @itsalok.in mailboxes."
                     } else {
-                        "Sign in to access your @itsalok.in workspace or switch accounts."
+                        "Sign in to access or attach another @itsalok.in or Gmail account."
                     },
                     fontFamily = PlusJakartaFont,
                     fontSize = 13.sp,
                     color = WorkspaceColors.SlateGray,
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Continue with Google (Gmail OAuth 2.0 via Chrome Custom Tabs)
+                OutlinedButton(
+                    onClick = {
+                        val oauthUrl = apiClient.buildGmailOAuthUrl(ownerToken)
+                        runCatching {
+                            CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(oauthUrl))
+                        }.onFailure {
+                            errorMsg = "Could not open browser for Google sign-in."
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WorkspaceColors.InputBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = WorkspaceColors.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEA4335)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("G", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Continue with Google (Connect Gmail)",
+                        fontFamily = PlusJakartaFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = WorkspaceColors.InkDark,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HorizontalDivider(color = WorkspaceColors.BorderSubtle, modifier = Modifier.weight(1f))
+                    Text(
+                        text = "  or custom @itsalok.in  ",
+                        fontSize = 11.sp,
+                        color = WorkspaceColors.MutedGray,
+                    )
+                    HorizontalDivider(color = WorkspaceColors.BorderSubtle, modifier = Modifier.weight(1f))
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 if (isSignup) {
                     WorkspaceTextField(

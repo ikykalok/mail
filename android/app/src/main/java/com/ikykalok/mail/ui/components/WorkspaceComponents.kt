@@ -1,11 +1,15 @@
 package com.ikykalok.mail.ui.components
 
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +19,7 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +27,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -37,6 +43,9 @@ import com.ikykalok.mail.data.SavedAccount
 import com.ikykalok.mail.data.StorageInfo
 import com.ikykalok.mail.ui.theme.PlusJakartaFont
 import com.ikykalok.mail.ui.theme.WorkspaceColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 
 enum class WorkspaceSection {
     INBOX,
@@ -59,12 +68,48 @@ private val AvatarPalette = listOf(
     Color(0xFFE0E7FF) to Color(0xFF4338CA),
 )
 
+private object AvatarBitmapCache {
+    val cache = LruCache<String, ImageBitmap>(40)
+}
+
 @Composable
 fun UserAvatar(
     name: String,
     size: Dp = 38.dp,
+    avatarUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    var loadedBmp by remember(avatarUrl) {
+        mutableStateOf(avatarUrl?.let { AvatarBitmapCache.cache.get(it) })
+    }
+    LaunchedEffect(avatarUrl) {
+        if (!avatarUrl.isNullOrBlank() && loadedBmp == null) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    URL(avatarUrl).openStream().use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }?.let { bmp ->
+                AvatarBitmapCache.cache.put(avatarUrl, bmp)
+                loadedBmp = bmp
+            }
+        }
+    }
+
+    if (loadedBmp != null) {
+        Image(
+            bitmap = loadedBmp!!,
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(WorkspaceColors.ShellGray),
+        )
+        return
+    }
+
     val idx = kotlin.math.abs(name.hashCode()) % AvatarPalette.size
     val (bg, fg) = AvatarPalette[idx]
     val initials = name.trim()
@@ -267,50 +312,73 @@ fun WorkspaceAccountDrawer(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Stacked Saved @itsalok.in Accounts
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+            // Stacked Unlimited Saved Accounts (@itsalok.in + Gmail)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                accounts.forEach { acc ->
+                items(accounts, key = { it.user.id }) { acc ->
                     val isSelected = acc.user.id == activeAccount?.user?.id
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(2.dp, WorkspaceColors.BlueMid, CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(2.dp)
+                            .size(42.dp)
                             .clickable { onSelectAccount(acc.user.id) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        UserAvatar(name = acc.user.fullName, size = 34.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(2.dp, WorkspaceColors.BlueMid, CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            UserAvatar(name = acc.user.fullName, avatarUrl = acc.user.avatarUrl, size = 34.dp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(if (acc.user.isGmail) Color(0xFFEA4335) else WorkspaceColors.InkDark)
+                                .border(1.5.dp, WorkspaceColors.White, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (acc.user.isGmail) "G" else "M",
+                                fontFamily = PlusJakartaFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 8.sp,
+                                color = Color.White,
+                            )
+                        }
                     }
                 }
 
-                // + Add Account Button
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(WorkspaceColors.ShellGray)
-                        .clickable(onClick = onAddAccount),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = "Add @itsalok.in account",
-                        tint = WorkspaceColors.SlateGray,
-                        modifier = Modifier.size(18.dp),
-                    )
+                item {
+                    // + Add Unlimited Account Button
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(WorkspaceColors.ShellGray)
+                            .clickable(onClick = onAddAccount),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = "Add Gmail or @itsalok.in account",
+                            tint = WorkspaceColors.SlateGray,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 
@@ -353,7 +421,7 @@ fun WorkspaceAccountDrawer(
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    UserAvatar(name = activeAccount.user.fullName, size = 34.dp)
+                    UserAvatar(name = activeAccount.user.fullName, avatarUrl = activeAccount.user.avatarUrl, size = 34.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

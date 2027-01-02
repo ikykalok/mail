@@ -76,7 +76,7 @@ fun AiFeaturesScreen(
                     color = WorkspaceColors.InkDark,
                 )
                 Text(
-                    text = "Smart OTP extraction & priority triage",
+                    text = "Permanent Vault • Saved forever",
                     fontFamily = PlusJakartaFont,
                     fontSize = 11.sp,
                     color = WorkspaceColors.SlateGray,
@@ -92,7 +92,7 @@ fun AiFeaturesScreen(
         ) {
             item {
                 Text(
-                    text = "Active OTP Codes (${otps.size})",
+                    text = "Saved OTP Codes (${otps.size})",
                     fontFamily = PlusJakartaFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
@@ -119,9 +119,6 @@ fun AiFeaturesScreen(
                 }
             } else {
                 items(otps, key = { it.id }) { otp ->
-                    val hoursLeft = (otp.remainingSeconds / 3600L).coerceAtLeast(0L)
-                    val daysLeft = hoursLeft / 24L
-                    val remHours = hoursLeft % 24L
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -150,7 +147,7 @@ fun AiFeaturesScreen(
                                 )
                             }
                             Text(
-                                text = "Expires ${daysLeft}d ${remHours}h",
+                                text = "Permanent",
                                 fontSize = 10.sp,
                                 color = WorkspaceColors.PurpleAi,
                                 modifier = Modifier

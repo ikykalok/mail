@@ -33,7 +33,7 @@ export function AiFeaturesView({
         <div>
           <h1 className="font-display font-bold text-xl text-[#111827]">AI Features & Smart OTP Vault</h1>
           <p className="text-xs text-[#6B7280] mt-0.5">
-            Automatic 5-day OTP extraction, priority detection, and 1-click summaries.
+            Automatic permanent OTP extraction, priority detection, and 1-click summaries.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6F0FF] text-[#7C3AED] text-xs font-semibold">
@@ -41,11 +41,11 @@ export function AiFeaturesView({
         </span>
       </div>
 
-      {/* 5-Day OTP Vault */}
+      {/* Permanent OTP Vault */}
       <div>
         <div className="flex items-center gap-2 mb-3">
           <KeyRound className="w-4 h-4 text-[#7C3AED]" />
-          <h2 className="text-sm font-bold text-[#111827]">Active Verification Codes (5-Day Auto-Expiry)</h2>
+          <h2 className="text-sm font-bold text-[#111827]">Saved Verification Codes (Permanent)</h2>
         </div>
 
         {otps.length === 0 ? (
@@ -58,9 +58,6 @@ export function AiFeaturesView({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             {otps.map((otp) => {
-              const diff = Math.max(0, otp.expiresAt - nowEpoch);
-              const days = Math.floor(diff / 86400);
-              const hours = Math.floor((diff % 86400) / 3600);
               return (
                 <div
                   key={otp.id}
@@ -72,7 +69,7 @@ export function AiFeaturesView({
                       <p className="text-[11px] text-[#6B7280] truncate">{otp.subject}</p>
                     </div>
                     <span className="shrink-0 px-2 py-0.5 rounded-full bg-white border border-[#EDE4FF] text-[10px] font-semibold text-[#7C3AED]">
-                      {days}d {hours}h left
+                      {formatRelativeTime(otp.createdAt)}
                     </span>
                   </div>
 

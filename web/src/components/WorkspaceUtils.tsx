@@ -12,14 +12,27 @@ const AVATAR_PALETTE = [
 export function UserAvatar({
   name,
   seed,
+  avatarUrl,
   size = 38,
   className = '',
 }: {
   name: string;
   seed: string;
+  avatarUrl?: string | null;
   size?: number;
   className?: string;
 }) {
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        style={{ width: size, height: size }}
+        className={`shrink-0 rounded-full object-cover border border-[#EAECEF] bg-[#F3F4F6] ${className}`}
+      />
+    );
+  }
   let hash = 0;
   const s = seed || name || 'M';
   for (let i = 0; i < s.length; i++) {

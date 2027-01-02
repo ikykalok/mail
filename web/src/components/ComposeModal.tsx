@@ -116,6 +116,10 @@ export function ComposeModal({
 
     setSending(true);
     try {
+      const senderProvider =
+        selectedAccount.user.provider === 'gmail' || selectedAccount.user.email.endsWith('@gmail.com')
+          ? 'gmail'
+          : 'itsalok';
       const res = await api.sendEmail(
         {
           to: toList,
@@ -133,8 +137,9 @@ export function ComposeModal({
           })),
         },
         selectedAccount.token,
+        senderProvider,
       );
-      onSent(res.notice || 'Email sent successfully!');
+      onSent(res.notice || (senderProvider === 'gmail' ? 'Sent via Gmail API!' : 'Email sent via @itsalok.in!'));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send email.');
