@@ -5,6 +5,8 @@ export interface Env {
   WEB_ORIGIN: string;
   INACTIVITY_TTL_SECONDS: string;
   OTP_TTL_SECONDS: string;
+  RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
 }
 
 export interface UserRow {
@@ -25,6 +27,9 @@ export interface EmailRow {
   from_name: string;
   from_address: string;
   to_address: string;
+  to_addresses: string | null;
+  cc_addresses: string | null;
+  bcc_addresses: string | null;
   subject: string;
   snippet: string;
   text_body: string;
@@ -36,7 +41,62 @@ export interface EmailRow {
   has_external_images: number;
   is_read: number;
   is_starred: number;
+  folder: string;
+  is_important: number;
+  ai_summary: string | null;
+  has_attachments: number;
+  in_reply_to: string | null;
+  thread_id: string | null;
+  sender_verified: number;
   received_at: number;
+}
+
+export interface AttachmentMetaRow {
+  id: string;
+  email_id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+}
+
+export interface AttachmentFullRow extends AttachmentMetaRow {
+  user_id: string;
+  content_base64: string;
+  created_at: number;
+}
+
+export interface FolderRow {
+  id: string;
+  user_id: string;
+  name: string;
+  icon: string;
+  sort_order: number;
+  created_at: number;
+}
+
+export interface TaskRow {
+  id: string;
+  user_id: string;
+  title: string;
+  notes: string | null;
+  due_date: string | null;
+  is_completed: number;
+  priority: string;
+  linked_email_id: string | null;
+  created_at: number;
+}
+
+export interface CalendarEventRow {
+  id: string;
+  user_id: string;
+  title: string;
+  description: string | null;
+  start_at: number;
+  end_at: number;
+  location: string | null;
+  color: string;
+  linked_email_id: string | null;
+  created_at: number;
 }
 
 export interface OtpRow {

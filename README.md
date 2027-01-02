@@ -1,16 +1,18 @@
 <div align="center">
 
+<img src="assets/app-icon-source.png" alt="My Mail Icon" width="84" height="84" />
+
 # My Mail
 
-**Your private `@itsalok.in` inbox & 5-day smart OTP vault — calm, fast, and 100% free.**
+**Your private `@itsalok.in` workspace mail & smart OTP vault — fast, modern, and 100% free.**
 
-[![Web App](https://img.shields.io/badge/Web_App-mail.itsalok.in-18181B?style=for-the-badge)](https://mail.itsalok.in)
-[![Latest Release](https://img.shields.io/badge/Android_APK-v1.0.0-ECE6FF?style=for-the-badge&labelColor=18181B)](https://github.com/ikykalok/mail/releases/latest)
+[![Web App](https://img.shields.io/badge/Web_App-mail.itsalok.in-111827?style=for-the-badge)](https://mail.itsalok.in)
+[![Latest Release](https://img.shields.io/badge/Android_APK-v1.0.1-2589FF?style=for-the-badge&labelColor=111827)](https://github.com/ikykalok/mail/releases/latest)
 [![Android CI](https://img.shields.io/github/actions/workflow/status/ikykalok/mail/android-release.yml?branch=main&style=for-the-badge&label=Android%20Build)](https://github.com/ikykalok/mail/actions/workflows/android-release.yml)
-[![Stack](https://img.shields.io/badge/Rust_%2B_Kotlin-Compose-FFF4B8?style=for-the-badge&labelColor=18181B)](#tech-stack)
-[![Hosting](https://img.shields.io/badge/Cloudflare-Free_Tier-E8F8EF?style=for-the-badge&labelColor=18181B)](#how-auto-cleanup-works)
+[![Stack](https://img.shields.io/badge/Rust_%2B_Kotlin-Compose-EDE9FE?style=for-the-badge&labelColor=111827)](#tech-stack)
+[![Free Tier](https://img.shields.io/badge/Cloudflare-Free_Tier-E8F8EF?style=for-the-badge&labelColor=111827)](#privacy--auto-cleanup)
 
-[Open Web App (`mail.itsalok.in`)](https://mail.itsalok.in) · [Download Android APK (`v1.0.0`)](https://github.com/ikykalok/mail/releases/latest)
+[Open Web App (`mail.itsalok.in`)](https://mail.itsalok.in) · [Download Android APK (`v1.0.1`)](https://github.com/ikykalok/mail/releases/latest)
 
 </div>
 
@@ -18,11 +20,11 @@
 
 ## Why My Mail?
 
-- **Instant Custom `@itsalok.in` Address** — Pick any available handle, protect it with a password, and sync seamlessly between Web and Android.
-- **5-Day Smart OTP Vault** — Automatically extracts 4–8 digit verification codes and confirmation links, with 1-tap copy and a direct **Copy OTP** button in Android notifications.
-- **7-Day Inactivity Auto-Recycle** — Keeps handles fresh and privacy-first: opening the app or web inbox resets your 7-day timer; unused accounts wipe cleanly.
-- **Minimalist Paper & Pastel Light UI** — Calm white paper canvas, soft pastel stationery notes, crisp charcoal pill actions, and zero clutter.
-- **100% Free-Tier Cloudflare + Native Rust Speed** — Runs on Cloudflare Email Routing, Workers, D1 SQLite, and Pages (`$0/month`), paired with a native Rust core on Android for HTML sanitization and tracker blocking.
+- **Multi-Account `@itsalok.in` Switcher** — Claim multiple custom `@itsalok.in` mailboxes and switch between them in 1 click from the left account rail.
+- **Full Compose, Send & Attachments** — Write, reply, forward, save drafts, and send files (with instant internal `@itsalok.in` delivery + **Secured by My Mail** attachment cards).
+- **AI Features & 5-Day OTP Vault** — Smart priority highlights, 1-click email summaries, quick replies, 4–8 digit OTP extraction, and direct notification shade **Copy OTP** actions.
+- **Folders, Calendar & Tasks** — Organize mail into custom folders, track to-dos linked to emails, and manage calendar events in one clean light workspace.
+- **100% Free & Privacy-First** — Zero paywalls (`50 MB` free storage per mailbox) powered by Cloudflare Email Routing, Workers, D1 SQLite, and Pages (`$0/month`), plus a native Rust core on Android.
 
 ---
 
@@ -43,9 +45,10 @@
 ```text
 mail/
 ├── backend/    # Cloudflare Worker API, Email Routing Catch-All, Cron cleanup & D1 migrations
-├── web/        # Minimalist Paper & Pastel React PWA deployed to mail.itsalok.in
+├── web/        # Workspace Mail React PWA deployed to mail.itsalok.in
 ├── rust-core/  # Native Rust OTP extractor, HTML sanitizer & tracker blocker (UniFFI)
 ├── android/    # Native Kotlin + Jetpack Compose Android app (com.ikykalok.Mail)
+├── assets/     # Master uncropped app icon source
 ├── .github/    # Automated Rust + Signed APK GitHub Release & Cloudflare Pages CI workflows
 ├── RELEASE.md  # Structured release notes read by GitHub Actions & the in-app updater
 └── version.properties
@@ -53,7 +56,7 @@ mail/
 
 ---
 
-## How Auto-Cleanup Works
+## Privacy & Auto-Cleanup
 
-- **5-Day OTP Auto-Expiry:** Extracted OTP codes and OTP-tagged messages expire automatically after **5 days** (`432,000s`) and are purged by an hourly Cloudflare Cron (`0 * * * *`).
-- **7-Day Inactivity Recycle:** Every login, inbox open, or **Keep Active** tap resets your **7-day** (`604,800s`) timer. Accounts inactive for 7 full days are permanently wiped and their `@itsalok.in` username becomes immediately available again.
+- **Silent 7-Day Activity Refresh:** Opening My Mail, switching accounts, or reading/sending mail silently keeps all your saved `@itsalok.in` accounts active automatically (`Settings → Account Activity & Retention`). Accounts completely inactive for **7 consecutive days** are wiped and their handle becomes available again.
+- **5-Day OTP Auto-Expiry:** Extracted OTP codes auto-expire after **5 days** (`432,000s`) and are purged cleanly by an hourly Cloudflare Cron (`0 * * * *`).

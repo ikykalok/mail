@@ -10,6 +10,10 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val dbJson = Json { ignoreUnknownKeys = true }
 
 @Entity(tableName = "cached_emails")
 data class EmailEntity(
@@ -26,6 +30,11 @@ data class EmailEntity(
     val hasExternalImages: Boolean,
     val isRead: Boolean,
     val isStarred: Boolean,
+    val folder: String,
+    val isImportant: Boolean,
+    val hasAttachments: Boolean,
+    val senderVerified: Boolean,
+    val attachmentsJson: String,
     val receivedAt: Long,
 )
 
@@ -69,7 +78,7 @@ interface MailDao {
     suspend fun clearOtps()
 }
 
-@Database(entities = [EmailEntity::class, OtpEntity::class], version = 1, exportSchema = false)
+@Database(entities = [EmailEntity::class, OtpEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun mailDao(): MailDao
 
@@ -103,6 +112,11 @@ fun EmailSummary.toEntity() = EmailEntity(
     hasExternalImages = hasExternalImages,
     isRead = isRead,
     isStarred = isStarred,
+    folder = folder,
+    isImportant = isImportant,
+    hasAttachments = hasAttachments,
+    senderVerified = senderVerified,
+    attachmentsJson = dbJson.encodeToString(attachments),
     receivedAt = receivedAt,
 )
 
@@ -120,6 +134,11 @@ fun EmailEntity.toSummary() = EmailSummary(
     hasExternalImages = hasExternalImages,
     isRead = isRead,
     isStarred = isStarred,
+    folder = folder,
+    isImportant = isImportant,
+    hasAttachments = hasAttachments,
+    senderVerified = senderVerified,
+    attachments = runCatching { dbJson.decodeFromString<List<AttachmentMeta>>(attachmentsJson) }.getOrDefault(emptyList()),
     receivedAt = receivedAt,
 )
 
@@ -135,7 +154,7 @@ fun OtpEntry.toEntity() = OtpEntity(
     expiresAt = expiresAt,
 )
 
-fun OtpEntity.toEntry(now: Long) = OtpEntry(
+fun OtpEntity.toModel(nowEpoch: Long) = OtpEntry(
     id = id,
     emailId = emailId,
     code = code,
@@ -145,5 +164,5 @@ fun OtpEntity.toEntry(now: Long) = OtpEntry(
     subject = subject,
     createdAt = createdAt,
     expiresAt = expiresAt,
-    remainingSeconds = (expiresAt - now).coerceAtLeast(0),
+    remainingSeconds = (expiresAt - nowEpoch).coerceAtLeast(0L),
 )

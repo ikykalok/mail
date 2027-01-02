@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Dices, Eye, EyeOff, Lock, Mail, Sparkles, User, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Dices, Eye, EyeOff, Lock, Mail, User, X } from 'lucide-react';
 import { api, UserProfile } from '../lib/api';
 
 interface AuthScreenProps {
-  onSuccess: (token: string, user: UserProfile, activityDays: string[]) => void;
-  onBackToOnboarding: () => void;
+  isModal?: boolean;
+  onClose?: () => void;
+  onSuccess: (token: string, user: UserProfile) => void;
 }
 
-const ADJECTIVES = ['swift', 'sunny', 'mint', 'pixel', 'nova', 'crisp', 'lucky', 'calm', 'clear'];
-const NOUNS = ['fox', 'spark', 'cloud', 'owl', 'wave', 'pine', 'star', 'leaf', 'kite'];
+const ADJECTIVES = ['alex', 'nova', 'mint', 'pixel', 'sky', 'crisp', 'lucky', 'calm', 'clear'];
+const NOUNS = ['mail', 'dev', 'cloud', 'desk', 'work', 'hq', 'box', 'note', 'hub'];
 
 function generateRandomHandle(): string {
   const a = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
@@ -17,21 +18,19 @@ function generateRandomHandle(): string {
   return `${a}.${n}${num}`;
 }
 
-export function AuthScreen({ onSuccess, onBackToOnboarding }: AuthScreenProps) {
+export function AuthScreen({ isModal = false, onClose, onSuccess }: AuthScreenProps) {
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-
   const [checkingUsername, setCheckingUsername] = useState(false);
   const [availability, setAvailability] = useState<{
     available: boolean;
     reason?: string;
     checkedFor: string;
   } | null>(null);
-
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,40 +41,25 @@ export function AuthScreen({ onSuccess, onBackToOnboarding }: AuthScreenProps) {
       setAvailability(null);
       return;
     }
-
     let cancelled = false;
     setCheckingUsername(true);
     const timer = setTimeout(async () => {
       try {
         const res = await api.checkUsername(clean);
         if (!cancelled) {
-          setAvailability({
-            available: res.available,
-            reason: res.reason,
-            checkedFor: res.username,
-          });
+          setAvailability({ available: res.available, reason: res.reason, checkedFor: res.username });
         }
       } catch {
         if (!cancelled) setAvailability(null);
       } finally {
         if (!cancelled) setCheckingUsername(false);
       }
-    }, 300);
-
+    }, 280);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
   }, [username, mode]);
-
-  const strengthLevel = useMemo(() => {
-    if (!password) return 0;
-    let score = 1;
-    if (password.length >= 8) score++;
-    if (/[A-Z]/.test(password) && /[0-9]/.test(password)) score++;
-    if (/[^A-Za-z0-9]/.test(password)) score++;
-    return score;
-  }, [password]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,235 +68,222 @@ export function AuthScreen({ onSuccess, onBackToOnboarding }: AuthScreenProps) {
     try {
       if (mode === 'signup') {
         const res = await api.signup({ fullName, username, password });
-        onSuccess(res.token, res.user, res.activityDays);
+        onSuccess(res.token, res.user);
       } else {
         const res = await api.login({ identifier, password });
-        onSuccess(res.token, res.user, res.activityDays);
+        onSuccess(res.token, res.user);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      setError(err instanceof Error ? err.message : 'Request failed.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="min-h-screen w-full bg-[#FFFFFF] paper-glow-top flex flex-col items-center justify-center px-4 py-8">
-      <div className="w-full max-w-[440px]">
-        <div className="flex items-center justify-between mb-5">
-          <button
-            type="button"
-            onClick={onBackToOnboarding}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold paper-btn-secondary"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 stroke-[1.8]" /> Welcome
-          </button>
-
-          <div className="px-3.5 py-1.5 bg-[#FFF4B8] -rotate-2 rounded-md shadow-[0_4px_12px_rgba(24,24,27,0.06)]">
-            <span className="font-hand font-semibold text-base text-[#18181B]">
-              Ready in 10 seconds ✨
-            </span>
+  const card = (
+    <div className="w-full max-w-[430px] bg-white border border-[#EAECEF] rounded-2xl shadow-[0_16px_48px_rgba(17,24,39,0.08)] p-6 sm:p-7">
+      <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/app-icon.png"
+            alt="My Mail"
+            className="w-9 h-9 object-contain"
+          />
+          <div>
+            <p className="font-display font-bold text-base text-[#111827] leading-tight">My Mail</p>
+            <p className="text-[11px] text-[#6B7280]">Free @itsalok.in Workspace</p>
           </div>
         </div>
+        {isModal && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
 
-        <div className="paper-card p-6 sm:p-7">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#ECE6FF] text-[#3F2D85] rounded-full text-[11px] font-semibold">
-            <Sparkles className="w-3 h-3" />
-            {mode === 'signup' ? '@itsalok.in inbox' : 'Welcome back'}
-          </span>
+      <h1 className="font-display font-bold text-xl text-[#111827]">
+        {mode === 'signup' ? 'Create an @itsalok.in email' : 'Sign in to an existing account'}
+      </h1>
+      <p className="mt-1 text-xs text-[#6B7280]">
+        {mode === 'signup'
+          ? 'Receive, send, organize folders, track tasks & OTPs in one workspace.'
+          : 'Add or switch to another @itsalok.in mailbox instantaneously.'}
+      </p>
 
-          <h1 className="mt-3 font-display text-[26px] font-bold tracking-[-0.02em] text-[#18181B]">
-            {mode === 'signup' ? 'Claim your @itsalok.in' : 'Sign in to My Mail'}
-          </h1>
-          <p className="mt-1 text-sm text-[#6E6E77]">
-            {mode === 'signup'
-              ? 'Receive-only inbox with a 5-day smart OTP vault.'
-              : 'Access your @itsalok.in inbox and reset your 7-day clock.'}
-          </p>
-
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            {mode === 'signup' ? (
-              <>
-                <div>
-                  <label className="block text-xs font-semibold text-[#6E6E77] mb-1.5">
-                    Full Name
-                  </label>
-                  <div className="paper-input flex items-center px-3.5 h-12 gap-2.5">
-                    <User className="w-4 h-4 shrink-0 text-[#6E6E77] stroke-[1.8]" />
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Alok Sharma"
-                      className="w-full bg-transparent text-sm font-medium text-[#18181B] outline-none placeholder:text-[#9A9AA3]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold text-[#6E6E77]">
-                      Desired Username
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setUsername(generateRandomHandle())}
-                      className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 bg-[#F7F4F0] hover:bg-[#ECE8E2] text-[#18181B] rounded-full transition-colors"
-                    >
-                      <Dices className="w-3.5 h-3.5 stroke-[1.8]" /> Random
-                    </button>
-                  </div>
-                  <div className="paper-input flex items-center pl-3.5 pr-1.5 h-12 gap-2">
-                    <Mail className="w-4 h-4 shrink-0 text-[#6E6E77] stroke-[1.8]" />
-                    <input
-                      type="text"
-                      required
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                      placeholder="yourname"
-                      className="w-full bg-transparent text-sm font-medium text-[#18181B] outline-none placeholder:text-[#9A9AA3]"
-                    />
-                    <span className="shrink-0 px-3 py-1.5 bg-[#ECE6FF] text-[#3F2D85] rounded-xl text-xs font-semibold">
-                      @itsalok.in
-                    </span>
-                  </div>
-
-                  {checkingUsername && (
-                    <p className="mt-1.5 text-xs text-[#9A9AA3]">Checking availability...</p>
-                  )}
-                  {!checkingUsername && availability && (
-                    <div className="mt-2">
-                      {availability.available ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 bg-[#E8F8EF] text-[#14532D] rounded-full text-xs font-semibold">
-                          <Check className="w-3.5 h-3.5 stroke-[2.2]" /> Available ({availability.checkedFor}@itsalok.in)
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 bg-[#FFE4E6] text-[#881337] rounded-full text-xs font-semibold">
-                          <X className="w-3.5 h-3.5 stroke-[2.2]" /> {availability.reason || 'Taken — try another'}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div>
-                <label className="block text-xs font-semibold text-[#6E6E77] mb-1.5">
-                  Username or Email
-                </label>
-                <div className="paper-input flex items-center px-3.5 h-12 gap-2.5">
-                  <Mail className="w-4 h-4 shrink-0 text-[#6E6E77] stroke-[1.8]" />
-                  <input
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="yourname or yourname@itsalok.in"
-                    className="w-full bg-transparent text-sm font-medium text-[#18181B] outline-none placeholder:text-[#9A9AA3]"
-                  />
-                </div>
-              </div>
-            )}
-
+      <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        {mode === 'signup' ? (
+          <>
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-[#6E6E77]">Password</label>
-                {mode === 'signup' && password.length > 0 && (
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4].map((step) => (
-                      <span
-                        key={step}
-                        className={`w-2 h-2 rounded-full transition-colors ${
-                          strengthLevel >= step ? 'bg-[#18181B]' : 'bg-[#ECE8E2]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="paper-input flex items-center px-3.5 h-12 gap-2.5">
-                <Lock className="w-4 h-4 shrink-0 text-[#6E6E77] stroke-[1.8]" />
+              <label className="block text-xs font-semibold text-[#374151] mb-1">Full Name</label>
+              <div className="flex items-center gap-2.5 px-3.5 h-10 bg-white border border-[#E2E5EB] rounded-xl focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#DBEAFE]">
+                <User className="w-4 h-4 text-[#9CA3AF]" />
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type="text"
                   required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  className="w-full bg-transparent text-sm font-medium text-[#18181B] outline-none placeholder:text-[#9A9AA3]"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Alex Sharma"
+                  className="w-full bg-transparent text-sm text-[#111827] outline-none placeholder:text-[#9CA3AF]"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="p-1 text-[#6E6E77] hover:text-[#18181B]"
-                  aria-label="Toggle password visibility"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
               </div>
             </div>
 
-            {mode === 'signup' && (
-              <div className="px-3.5 py-2.5 bg-[#FFF4B8]/70 rounded-2xl text-xs font-medium text-[#5C4B00]">
-                Inactive accounts auto-reset after 7 days • OTPs auto-clear after 5 days.
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-[#374151]">Username</label>
+                <button
+                  type="button"
+                  onClick={() => setUsername(generateRandomHandle())}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
+                >
+                  <Dices className="w-3.5 h-3.5" /> Random
+                </button>
               </div>
-            )}
-
-            {error && (
-              <div className="px-3.5 py-2.5 bg-[#FFE4E6] rounded-2xl text-xs font-semibold text-[#881337]">
-                {error}
+              <div className="flex items-center gap-2 pl-3.5 pr-1.5 h-10 bg-white border border-[#E2E5EB] rounded-xl focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#DBEAFE]">
+                <Mail className="w-4 h-4 text-[#9CA3AF] shrink-0" />
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                  placeholder="yourname"
+                  className="w-full bg-transparent text-sm text-[#111827] outline-none placeholder:text-[#9CA3AF]"
+                />
+                <span className="shrink-0 px-2.5 py-1 bg-[#F3F4F6] text-[#374151] rounded-lg text-xs font-semibold">
+                  @itsalok.in
+                </span>
               </div>
-            )}
+              {checkingUsername && <p className="mt-1 text-[11px] text-[#9CA3AF]">Checking availability...</p>}
+              {!checkingUsername && availability && (
+                <p
+                  className={`mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                    availability.available ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FFE4E6] text-[#BE123C]'
+                  }`}
+                >
+                  {availability.available ? (
+                    <>
+                      <Check className="w-3 h-3" /> {availability.checkedFor}@itsalok.in is available
+                    </>
+                  ) : (
+                    <>
+                      <X className="w-3 h-3" /> {availability.reason || 'Already taken'}
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <div>
+            <label className="block text-xs font-semibold text-[#374151] mb-1">Username or Email</label>
+            <div className="flex items-center gap-2.5 px-3.5 h-10 bg-white border border-[#E2E5EB] rounded-xl focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#DBEAFE]">
+              <Mail className="w-4 h-4 text-[#9CA3AF]" />
+              <input
+                type="text"
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="yourname@itsalok.in"
+                className="w-full bg-transparent text-sm text-[#111827] outline-none placeholder:text-[#9CA3AF]"
+              />
+            </div>
+          </div>
+        )}
 
+        <div>
+          <label className="block text-xs font-semibold text-[#374151] mb-1">Password</label>
+          <div className="flex items-center gap-2.5 px-3.5 h-10 bg-white border border-[#E2E5EB] rounded-xl focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#DBEAFE]">
+            <Lock className="w-4 h-4 text-[#9CA3AF]" />
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              className="w-full bg-transparent text-sm text-[#111827] outline-none placeholder:text-[#9CA3AF]"
+            />
             <button
-              type="submit"
-              disabled={submitting}
-              className="w-full h-[54px] paper-btn-primary font-semibold text-[15px] disabled:opacity-60"
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="text-[#9CA3AF] hover:text-[#111827]"
+              aria-label="Toggle password"
             >
-              {submitting
-                ? mode === 'signup'
-                  ? 'Creating Inbox...'
-                  : 'Signing In...'
-                : mode === 'signup'
-                  ? 'Create My Mail'
-                  : 'Login to Inbox'}
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
-          </form>
-
-          <div className="mt-5 text-center text-sm text-[#6E6E77]">
-            {mode === 'signup' ? (
-              <>
-                Already have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setMode('login');
-                  }}
-                  className="text-[#18181B] font-semibold hover:underline underline-offset-4"
-                >
-                  Login
-                </button>
-              </>
-            ) : (
-              <>
-                New here?{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setMode('signup');
-                  }}
-                  className="text-[#18181B] font-semibold hover:underline underline-offset-4"
-                >
-                  Create Account
-                </button>
-              </>
-            )}
           </div>
         </div>
+
+        {error && (
+          <div className="px-3 py-2 bg-[#FFE4E6] text-[#BE123C] text-xs font-medium rounded-xl">{error}</div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full h-11 compose-btn-glossy text-white text-sm font-semibold disabled:opacity-60"
+        >
+          {submitting
+            ? mode === 'signup'
+              ? 'Creating mailbox...'
+              : 'Signing in...'
+            : mode === 'signup'
+              ? 'Create @itsalok.in Mailbox'
+              : 'Sign in to Mailbox'}
+        </button>
+      </form>
+
+      <div className="mt-4 text-center text-xs text-[#6B7280]">
+        {mode === 'signup' ? (
+          <>
+            Already have an account?{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('login');
+              }}
+              className="text-[#2563EB] font-semibold hover:underline"
+            >
+              Sign in
+            </button>
+          </>
+        ) : (
+          <>
+            Need a new address?{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('signup');
+              }}
+              className="text-[#2563EB] font-semibold hover:underline"
+            >
+              Create @itsalok.in
+            </button>
+          </>
+        )}
       </div>
     </div>
+  );
+
+  if (isModal) {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-[#111827]/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        onClick={onClose}
+      >
+        <div onClick={(e) => e.stopPropagation()}>{card}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen w-full bg-[#F3F4F6] flex items-center justify-center p-4">{card}</div>
   );
 }

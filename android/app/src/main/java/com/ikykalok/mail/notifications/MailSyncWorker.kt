@@ -26,7 +26,13 @@ class MailSyncWorker(
         val api = MailApiClient { token }
 
         return runCatching {
-            val res = api.listEmails()
+            // Silently refresh all saved accounts on this device
+            val allTokens = prefs.getAllTokens()
+            if (allTokens.isNotEmpty()) {
+                runCatching { api.batchHeartbeat(allTokens) }
+            }
+
+            val res = api.listEmails(folder = "inbox", filter = "all")
             val dao = AppDatabase.get(applicationContext).mailDao()
             dao.upsertEmails(res.emails.map { it.toEntity() })
 

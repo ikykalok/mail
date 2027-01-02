@@ -16,8 +16,12 @@ export function currentDayKey(epochSec: number): string {
 
 export async function purgeUserAccount(db: D1Database, userId: string): Promise<void> {
   await db.batch([
+    db.prepare('DELETE FROM attachments WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM otps WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM emails WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM folders WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM tasks WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM calendar_events WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM activity_days WHERE user_id = ?').bind(userId),
@@ -41,6 +45,24 @@ export async function touchUserActivity(
     db.prepare('INSERT OR IGNORE INTO activity_days (user_id, day_key) VALUES (?, ?)').bind(userId, dayKey),
   ]);
   return now;
+}
+
+export async function seedDefaultFolders(db: D1Database, userId: string, now: number): Promise<void> {
+  const starter = [
+    { name: 'OTPs', icon: 'key', order: 0 },
+    { name: 'Personal', icon: 'user', order: 1 },
+    { name: 'Work', icon: 'briefcase', order: 2 },
+    { name: 'Important', icon: 'star', order: 3 },
+  ];
+  await db.batch(
+    starter.map((f) =>
+      db
+        .prepare(
+          'INSERT INTO folders (id, user_id, name, icon, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .bind(crypto.randomUUID(), userId, f.name, f.icon, f.order, now),
+    ),
+  );
 }
 
 export function toPublicUser(user: UserRow, env: Env, now = Math.floor(Date.now() / 1000)) {

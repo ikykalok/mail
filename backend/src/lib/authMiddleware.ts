@@ -2,10 +2,12 @@ import type { AuthContext, Env, UserRow } from '../types';
 import { verifyJwt } from './crypto';
 import { isUserExpired, purgeUserAccount, touchUserActivity } from './activity';
 
+const ACTIVITY_THROTTLE_SECONDS = 300; // 5 minutes
+
 export async function authenticateRequest(
   request: Request,
   env: Env,
-  options: { allowQueryToken?: boolean; touch?: boolean } = {},
+  options: { allowQueryToken?: boolean; touch?: boolean; forceTouch?: boolean } = {},
 ): Promise<AuthContext | null> {
   let token = '';
   const authHeader = request.headers.get('Authorization') || '';
@@ -43,9 +45,12 @@ export async function authenticateRequest(
     return null;
   }
 
+  // Silent automatic activity refresh (throttled to once every 5 minutes unless forced)
   if (options.touch !== false) {
-    const updatedAt = await touchUserActivity(env.DB, user.id, now);
-    user.last_active_at = updatedAt;
+    if (options.forceTouch || now - user.last_active_at >= ACTIVITY_THROTTLE_SECONDS) {
+      const updatedAt = await touchUserActivity(env.DB, user.id, now);
+      user.last_active_at = updatedAt;
+    }
   }
 
   return { user, sessionId: session.id };

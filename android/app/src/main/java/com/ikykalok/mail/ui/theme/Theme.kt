@@ -12,30 +12,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.ikykalok.mail.R
 
-object PaperColors {
+object WorkspaceColors {
+    val ShellGray = Color(0xFFF3F4F6)
+    val ShellLight = Color(0xFFF7F8FA)
     val White = Color(0xFFFFFFFF)
-    val WarmPaper = Color(0xFFFCFAF8)
-    val Linen = Color(0xFFF7F4F0)
-    val SecondaryBtn = Color(0xFFF5F3EF)
-    val Hairline = Color(0xFFECE8E2)
-    val Divider = Color(0xFFF1EFEA)
+    val BorderSubtle = Color(0xFFEAECEF)
+    val DividerLight = Color(0xFFF3F4F6)
+    val InputBorder = Color(0xFFE2E5EB)
 
-    val InkCharcoal = Color(0xFF18181B)
-    val Slate = Color(0xFF6E6E77)
-    val MutedGray = Color(0xFF9A9AA3)
+    val InkDark = Color(0xFF111827)
+    val SlateGray = Color(0xFF6B7280)
+    val MutedGray = Color(0xFF9CA3AF)
 
-    val ButterYellow = Color(0xFFFFF4B8)
-    val ButterInk = Color(0xFF5C4B00)
-    val PastelLavender = Color(0xFFECE6FF)
-    val LavenderInk = Color(0xFF3F2D85)
-    val PastelBlush = Color(0xFFFFE4E6)
-    val BlushInk = Color(0xFF881337)
-    val PastelMint = Color(0xFFE8F8EF)
-    val MintInk = Color(0xFF14532D)
+    val BlueStart = Color(0xFF3DA9FC)
+    val BlueMid = Color(0xFF2589FF)
+    val BlueEnd = Color(0xFF1E7BF5)
+    val LinkBlue = Color(0xFF2563EB)
 
-    val CoralDot = Color(0xFFF26A6A)
-    val PinRed = Color(0xFFE13C3C)
-    val StarYellow = Color(0xFFF5B700)
+    val GreenUnread = Color(0xFF22C55E)
+    val MintBg = Color(0xFFE8F8EF)
+    val MintInk = Color(0xFF15803D)
+
+    val PurpleAi = Color(0xFF7C3AED)
+    val PurpleBright = Color(0xFF8B5CF6)
+    val PurpleTint = Color(0xFFF6F0FF)
+    val PurpleBorder = Color(0xFFEDE4FF)
+
+    val AmberBg = Color(0xFFFEF3C7)
+    val AmberInk = Color(0xFFB45309)
+
+    val RedDanger = Color(0xFFEF4444)
+    val BlushBg = Color(0xFFFEF2F2)
+    val BlushBorder = Color(0xFFFECACA)
+
+    val AppIconBg = Color(0xFF22252C)
 }
 
 val PlusJakartaFont = FontFamily(
@@ -43,69 +53,66 @@ val PlusJakartaFont = FontFamily(
     Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
 )
 
-val CaveatFont = FontFamily(
-    Font(R.font.caveat_bold, FontWeight.Bold),
-)
-
 val JetBrainsMonoFont = FontFamily(
     Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = PaperColors.InkCharcoal,
-    onPrimary = PaperColors.White,
-    secondary = PaperColors.PastelLavender,
-    onSecondary = PaperColors.InkCharcoal,
-    background = PaperColors.White,
-    onBackground = PaperColors.InkCharcoal,
-    surface = PaperColors.White,
-    onSurface = PaperColors.InkCharcoal,
+private val LightWorkspaceColorScheme = lightColorScheme(
+    primary = WorkspaceColors.BlueMid,
+    onPrimary = WorkspaceColors.White,
+    secondary = WorkspaceColors.PurpleTint,
+    onSecondary = WorkspaceColors.PurpleAi,
+    background = WorkspaceColors.ShellGray,
+    onBackground = WorkspaceColors.InkDark,
+    surface = WorkspaceColors.White,
+    onSurface = WorkspaceColors.InkDark,
+    outline = WorkspaceColors.BorderSubtle,
 )
 
-private val PaperTypography = Typography(
+private val WorkspaceTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 27.sp,
-        lineHeight = 33.sp,
-        letterSpacing = (-0.5).sp,
-        color = PaperColors.InkCharcoal,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.4).sp,
+        color = WorkspaceColors.InkDark,
     ),
     headlineSmall = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp,
-        letterSpacing = (-0.3).sp,
-        color = PaperColors.InkCharcoal,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.25).sp,
+        color = WorkspaceColors.InkDark,
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-        color = PaperColors.InkCharcoal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        color = WorkspaceColors.InkDark,
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        color = PaperColors.Slate,
+        color = WorkspaceColors.SlateGray,
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,
-        color = PaperColors.InkCharcoal,
+        fontSize = 13.sp,
+        color = WorkspaceColors.InkDark,
     ),
 )
 
 @Composable
 fun MyMailTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColorScheme,
-        typography = PaperTypography,
+        colorScheme = LightWorkspaceColorScheme,
+        typography = WorkspaceTypography,
         content = content,
     )
 }

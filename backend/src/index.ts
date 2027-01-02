@@ -4,6 +4,9 @@ import { handleAuthRoutes } from './routes/auth';
 import { handleInboxRoutes } from './routes/inbox';
 import { handleOtpRoutes } from './routes/otps';
 import { handlePushRoutes } from './routes/push';
+import { handleComposeRoutes } from './routes/compose';
+import { handleAiRoutes } from './routes/ai';
+import { handleWorkspaceRoutes } from './routes/workspace';
 import { handleIncomingEmail } from './emailHandler';
 import { runScheduledCleanup } from './cronCleanup';
 
@@ -28,6 +31,7 @@ export default {
             d1: 'connected',
             service: 'my-mail-api',
             domain: env.EMAIL_DOMAIN,
+            version: '1.0.1',
             timestamp: Math.floor(Date.now() / 1000),
           },
           200,
@@ -54,6 +58,9 @@ export default {
       const authResp = await handleAuthRoutes(request, env, path);
       if (authResp) return authResp;
 
+      const composeResp = await handleComposeRoutes(request, env, path);
+      if (composeResp) return composeResp;
+
       const inboxResp = await handleInboxRoutes(request, env, path);
       if (inboxResp) return inboxResp;
 
@@ -62,6 +69,12 @@ export default {
 
       const pushResp = await handlePushRoutes(request, env, path);
       if (pushResp) return pushResp;
+
+      const aiResp = await handleAiRoutes(request, env, path);
+      if (aiResp) return aiResp;
+
+      const wsResp = await handleWorkspaceRoutes(request, env, path);
+      if (wsResp) return wsResp;
 
       return errorResponse('Route not found.', 404, request, env);
     } catch (err) {

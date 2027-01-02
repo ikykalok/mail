@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extractOtpAndLinks } from './otpExtractor';
 import { validateUsername } from './validation';
+import { detectImportance } from '../emailHandler';
 
 describe('extractOtpAndLinks', () => {
   it('extracts standard 6-digit OTP and verification link while ignoring years and prices', () => {
@@ -42,5 +43,13 @@ describe('validateUsername', () => {
     expect(validateUsername('alok..dev').valid).toBe(false);
     expect(validateUsername('alok.dev').valid).toBe(true);
     expect(validateUsername('alok_99@itsalok.in').username).toBe('alok_99');
+  });
+});
+
+describe('detectImportance', () => {
+  it('flags OTPs and urgent invoice emails as important', () => {
+    expect(detectImportance('Code', 'Use 123456', '123456')).toBe(true);
+    expect(detectImportance('Action Required: Unpaid Invoice', 'Please settle invoice #123', null)).toBe(true);
+    expect(detectImportance('Weekend newsletter', 'Check out our blog posts.', null)).toBe(false);
   });
 });

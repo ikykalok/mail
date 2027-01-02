@@ -5,43 +5,41 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.ikykalok.mail.data.*
 import com.ikykalok.mail.notifications.MailSyncWorker
 import com.ikykalok.mail.notifications.NotificationHelper
-import com.ikykalok.mail.ui.components.MainTab
-import com.ikykalok.mail.ui.components.PaperBottomBar
-import com.ikykalok.mail.ui.components.PaperGlowBackground
-import com.ikykalok.mail.ui.components.PastelAvatar
-import com.ikykalok.mail.ui.components.PastelPill
+import com.ikykalok.mail.ui.components.WorkspaceAccountDrawer
+import com.ikykalok.mail.ui.components.WorkspaceSection
 import com.ikykalok.mail.ui.screens.*
 import com.ikykalok.mail.ui.theme.MyMailTheme
-import com.ikykalok.mail.ui.theme.PaperColors
 import com.ikykalok.mail.ui.theme.PlusJakartaFont
+import com.ikykalok.mail.ui.theme.WorkspaceColors
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -76,385 +74,585 @@ private fun MyMailRoot(initialEmailId: String?) {
     val db = remember { AppDatabase.get(context) }
     val apiClient = remember { MailApiClient { prefs.authToken } }
 
-    var token by remember { mutableStateOf(prefs.authToken) }
-    var showOnboarding by remember { mutableStateOf(token == null && !prefs.onboardingSeen) }
-    var user by remember { mutableStateOf(prefs.getUser()) }
-    var stats by remember { mutableStateOf(UserStats()) }
-    var activityDays by remember { mutableStateOf(emptyList<String>()) }
+    var accounts by remember { mutableStateOf(prefs.getAccounts()) }
+    var activeAccount by remember { mutableStateOf(prefs.activeAccount) }
+    var showAddAccount by remember { mutableStateOf(false) }
 
-    var selectedTab by remember { mutableStateOf(MainTab.INBOX) }
-    var emails by remember { mutableStateOf(emptyList<EmailSummary>()) }
-    var otps by remember { mutableStateOf(emptyList<OtpEntry>()) }
-    var selectedEmail by remember { mutableStateOf<EmailDetail?>(null) }
-
+    var section by remember { mutableStateOf(WorkspaceSection.INBOX) }
+    var activeFolderId by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("all") }
+    var sort by remember { mutableStateOf("newest") }
     var searchQuery by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
 
-    fun copyToClipboard(text: String, toastMessage: String) {
+    var emails by remember { mutableStateOf<List<EmailSummary>>(emptyList()) }
+    var unreadCount by remember { mutableStateOf(0) }
+    var otpCount by remember { mutableStateOf(0) }
+    var otps by remember { mutableStateOf<List<OtpEntry>>(emptyList()) }
+    var folders by remember { mutableStateOf<List<MailFolder>>(emptyList()) }
+    var tasks by remember { mutableStateOf<List<TaskItem>>(emptyList()) }
+    var events by remember { mutableStateOf<List<CalendarEventItem>>(emptyList()) }
+    var storage by remember { mutableStateOf(StorageInfo()) }
+    var refreshing by remember { mutableStateOf(false) }
+
+    var selectedEmail by remember { mutableStateOf<EmailDetail?>(null) }
+    var composeInitial by remember { mutableStateOf<ComposeInitialData?>(null) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showSupportDialog by remember { mutableStateOf(false) }
+
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+
+    fun copyToClipboard(text: String, message: String = "Copied to clipboard") {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("My Mail", text))
-        Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    suspend fun refreshAll() {
-        if (prefs.authToken == null) return
-        loading = true
+    suspend fun loadWorkspace() {
+        val current = activeAccount ?: return
+        refreshing = true
+        val folderKey = when (section) {
+            WorkspaceSection.SENT -> "sent"
+            WorkspaceSection.DRAFTS -> "drafts"
+            WorkspaceSection.FOLDER -> activeFolderId ?: "inbox"
+            else -> "inbox"
+        }
+
+        // Fast Room cache seed
+        if (emails.isEmpty() && folderKey == "inbox") {
+            val cached = db.mailDao().getAllEmails().map { it.toSummary() }
+            if (cached.isNotEmpty()) emails = cached
+        }
+
+        runCatching {
+            val mailRes = apiClient.listEmails(folder = folderKey, filter = filter, query = searchQuery, sort = sort)
+            emails = mailRes.emails
+            unreadCount = mailRes.unreadCount
+            otpCount = mailRes.otpCount
+            accounts = prefs.updateAccountUnread(current.user.id, mailRes.unreadCount)
+            activeAccount = prefs.activeAccount
+            if (folderKey == "inbox" && filter == "all" && searchQuery.isBlank()) {
+                db.mailDao().upsertEmails(mailRes.emails.map { it.toEntity() })
+            }
+        }
+
+        runCatching { otps = apiClient.listOtps().otps }
+        runCatching { folders = apiClient.listFolders().folders }
+        runCatching { tasks = apiClient.listTasks().tasks }
+        runCatching { events = apiClient.listEvents().events }
+        runCatching { storage = apiClient.getStorage() }
         runCatching {
             val me = apiClient.me()
-            val inbox = apiClient.listEmails(filter = filter, query = searchQuery)
-            val otpRes = apiClient.listOtps()
-
-            prefs.saveUser(me.user)
-            user = me.user
-            stats = me.stats
-            activityDays = me.activityDays
-            emails = inbox.emails
-            otps = otpRes.otps
-
-            val dao = db.mailDao()
-            if (filter == "all" && searchQuery.isBlank()) {
-                dao.upsertEmails(inbox.emails.map { it.toEntity() })
-            }
-            dao.upsertOtps(otpRes.otps.map { it.toEntity() })
-        }.onFailure { err ->
-            if (err is ApiException && err.statusCode == 401) {
-                prefs.clearSession()
-                db.mailDao().clearEmails()
-                db.mailDao().clearOtps()
-                token = null
-                user = null
-            } else {
-                val dao = db.mailDao()
-                if (emails.isEmpty()) {
-                    emails = dao.getAllEmails().map { it.toSummary() }
-                }
-                if (otps.isEmpty()) {
-                    val now = System.currentTimeMillis() / 1000L
-                    otps = dao.getActiveOtps(now).map { it.toEntry(now) }
-                }
-            }
+            accounts = prefs.updateAccountUnread(current.user.id, me.stats.unreadCount, me.user)
+            activeAccount = prefs.activeAccount
         }
-        loading = false
+
+        refreshing = false
     }
 
-    LaunchedEffect(token, filter, searchQuery) {
-        if (token != null) {
+    // Silent multi-account batch heartbeat + WorkManager schedule
+    LaunchedEffect(accounts.size) {
+        if (accounts.isNotEmpty()) {
             MailSyncWorker.schedule(context)
-            refreshAll()
-            if (initialEmailId != null && selectedEmail == null) {
-                runCatching { apiClient.getEmail(initialEmailId) }.onSuccess {
-                    selectedEmail = it.email
-                }
-            }
+            runCatching { apiClient.batchHeartbeat(prefs.getAllTokens()) }
         }
     }
 
-    DisposableEffect(token, user?.id) {
-        val currentToken = token
-        val currentUser = user
-        if (currentToken == null || currentUser == null) {
+    LaunchedEffect(activeAccount?.user?.id, section, activeFolderId, filter, sort, searchQuery) {
+        if (activeAccount != null) {
+            loadWorkspace()
+        }
+    }
+
+    // Initial notification click-through
+    LaunchedEffect(initialEmailId, activeAccount?.user?.id) {
+        if (!initialEmailId.isNullOrBlank() && activeAccount != null) {
+            runCatching { apiClient.getEmail(initialEmailId).email }.onSuccess { selectedEmail = it }
+        }
+    }
+
+    // Real-time SSE listener
+    DisposableEffect(activeAccount?.user?.id) {
+        val current = activeAccount
+        if (current == null) {
             onDispose { }
         } else {
-            val since = (emails.firstOrNull()?.receivedAt ?: (System.currentTimeMillis() / 1000L - 5))
-            val eventSource = apiClient.openInboxStream(since) { incoming ->
+            val latestEpoch = emails.firstOrNull()?.receivedAt ?: (System.currentTimeMillis() / 1000L - 5L)
+            val source = apiClient.openInboxStream(latestEpoch) { incoming ->
                 scope.launch {
-                    if (emails.none { it.id == incoming.id }) {
-                        emails = listOf(incoming) + emails
-                        db.mailDao().upsertEmails(listOf(incoming.toEntity()))
-                        NotificationHelper.showMailNotification(
-                            context = context,
-                            emailId = incoming.id,
-                            senderName = incoming.fromName,
-                            subject = incoming.subject,
-                            otpCode = incoming.otpCode,
-                        )
-                        if (incoming.otpCode != null) {
-                            runCatching { apiClient.listOtps() }.onSuccess { otps = it.otps }
+                    emails = listOf(incoming) + emails.filterNot { it.id == incoming.id }
+                    unreadCount += 1
+                    if (!incoming.otpCode.isNullOrBlank()) {
+                        otpCount += 1
+                        runCatching { otps = apiClient.listOtps().otps }
+                    }
+                    NotificationHelper.showMailNotification(
+                        context = context,
+                        emailId = incoming.id,
+                        senderName = incoming.fromName,
+                        subject = incoming.subject,
+                        otpCode = incoming.otpCode,
+                    )
+                }
+            }
+            onDispose { source?.cancel() }
+        }
+    }
+
+    // Auth / Add Account View
+    if (activeAccount == null || showAddAccount) {
+        AuthScreen(
+            apiClient = apiClient,
+            isAddingAccount = showAddAccount && activeAccount != null,
+            onCancelAdd = { showAddAccount = false },
+            onAuthenticated = { auth ->
+                accounts = prefs.upsertAccount(SavedAccount(auth.token, auth.user, 0), makeActive = true)
+                activeAccount = prefs.activeAccount
+                showAddAccount = false
+                section = WorkspaceSection.INBOX
+                selectedEmail = null
+                composeInitial = null
+            },
+        )
+        return
+    }
+
+    val currentAccount = activeAccount!!
+
+    // Compose View
+    if (composeInitial != null) {
+        ComposeScreen(
+            activeAccount = currentAccount,
+            accounts = accounts,
+            apiClient = apiClient,
+            initial = composeInitial!!,
+            onSwitchSender = { uid ->
+                prefs.switchAccount(uid)
+                activeAccount = prefs.activeAccount
+            },
+            onSent = { res ->
+                composeInitial = null
+                Toast.makeText(context, res.notice ?: "Email sent!", Toast.LENGTH_SHORT).show()
+                scope.launch { loadWorkspace() }
+            },
+            onDraftSaved = {
+                composeInitial = null
+                Toast.makeText(context, "Draft saved", Toast.LENGTH_SHORT).show()
+                scope.launch { loadWorkspace() }
+            },
+            onClose = { composeInitial = null },
+        )
+        return
+    }
+
+    // Email Detail Reader
+    if (selectedEmail != null) {
+        val detail = selectedEmail!!
+        val idx = emails.indexOfFirst { it.id == detail.id }
+        EmailDetailScreen(
+            email = detail,
+            folders = folders,
+            apiClient = apiClient,
+            currentIndex = idx,
+            totalCount = emails.size,
+            onPrev = {
+                if (idx > 0) {
+                    val prevId = emails[idx - 1].id
+                    scope.launch { runCatching { apiClient.getEmail(prevId).email }.onSuccess { selectedEmail = it } }
+                }
+            },
+            onNext = {
+                if (idx >= 0 && idx < emails.size - 1) {
+                    val nextId = emails[idx + 1].id
+                    scope.launch { runCatching { apiClient.getEmail(nextId).email }.onSuccess { selectedEmail = it } }
+                }
+            },
+            onBack = { selectedEmail = null },
+            onToggleStar = {
+                scope.launch {
+                    runCatching { apiClient.patchEmail(detail.id, isStarred = !detail.isStarred) }.onSuccess { res ->
+                        selectedEmail = detail.copy(isStarred = res.email.isStarred)
+                        emails = emails.map { if (it.id == detail.id) res.email else it }
+                    }
+                }
+            },
+            onMoveFolder = { target ->
+                scope.launch {
+                    runCatching { apiClient.moveEmail(detail.id, target) }.onSuccess {
+                        selectedEmail = null
+                        Toast.makeText(context, "Moved to $target", Toast.LENGTH_SHORT).show()
+                        loadWorkspace()
+                    }
+                }
+            },
+            onDelete = {
+                scope.launch {
+                    runCatching { apiClient.deleteEmail(detail.id) }.onSuccess {
+                        db.mailDao().deleteEmail(detail.id)
+                        emails = emails.filterNot { it.id == detail.id }
+                        selectedEmail = null
+                        Toast.makeText(context, "Email deleted", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onReply = { d ->
+                selectedEmail = null
+                composeInitial = ComposeInitialData(
+                    to = d.fromAddress,
+                    subject = if (d.subject.startsWith("Re:", ignoreCase = true)) d.subject else "Re: ${d.subject}",
+                    body = "\n\n--- On ${d.fromName} wrote ---\n${d.textBody}",
+                    inReplyTo = d.id,
+                    threadId = d.threadId ?: d.id,
+                )
+            },
+            onForward = { d ->
+                selectedEmail = null
+                composeInitial = ComposeInitialData(
+                    subject = if (d.subject.startsWith("Fwd:", ignoreCase = true)) d.subject else "Fwd: ${d.subject}",
+                    body = "\n\n--- Forwarded from ${d.fromAddress} ---\n${d.textBody}",
+                )
+            },
+            onCopyOtp = { code -> copyToClipboard(code, "OTP $code copied!") },
+            onAddTaskFromEmail = { title, emailId ->
+                scope.launch {
+                    runCatching { apiClient.createTask(title, linkedEmailId = emailId) }.onSuccess { res ->
+                        tasks = listOf(res.task) + tasks
+                        Toast.makeText(context, "Added to Tasks", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+        )
+        return
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            WorkspaceAccountDrawer(
+                accounts = accounts,
+                activeAccount = currentAccount,
+                activeSection = section,
+                activeFolderId = activeFolderId,
+                unreadCount = unreadCount,
+                folders = folders,
+                storage = storage,
+                onSelectAccount = { uid ->
+                    prefs.switchAccount(uid)
+                    activeAccount = prefs.activeAccount
+                    scope.launch { drawerState.close() }
+                },
+                onAddAccount = {
+                    scope.launch { drawerState.close() }
+                    showAddAccount = true
+                },
+                onLogoutActive = {
+                    scope.launch {
+                        drawerState.close()
+                        runCatching { apiClient.logout(currentAccount.token) }
+                        accounts = prefs.removeAccount(currentAccount.user.id)
+                        activeAccount = prefs.activeAccount
+                        if (activeAccount == null) {
+                            db.mailDao().clearEmails()
+                            db.mailDao().clearOtps()
                         }
                     }
-                }
-            }
-            onDispose {
-                eventSource?.cancel()
-            }
-        }
-    }
-
-    if (token == null) {
-        if (showOnboarding) {
-            OnboardingScreen(
-                onGetStarted = {
-                    prefs.onboardingSeen = true
-                    showOnboarding = false
                 },
-                onSkip = {
-                    prefs.onboardingSeen = true
-                    showOnboarding = false
+                onCopyEmail = { emailAddr -> copyToClipboard(emailAddr, "Copied $emailAddr") },
+                onShowQr = {
+                    scope.launch { drawerState.close() }
+                    showQrDialog = true
                 },
-            )
-        } else {
-            AuthScreen(
-                apiClient = apiClient,
-                onBackToOnboarding = { showOnboarding = true },
-                onAuthSuccess = { res ->
-                    prefs.authToken = res.token
-                    prefs.saveUser(res.user)
-                    token = res.token
-                    user = res.user
-                    activityDays = res.activityDays
+                onOpenSearch = {
+                    section = WorkspaceSection.INBOX
+                    scope.launch { drawerState.close() }
+                },
+                onCompose = {
+                    scope.launch { drawerState.close() }
+                    composeInitial = ComposeInitialData()
+                },
+                onSelectSection = { nextSection, folderId ->
+                    if (nextSection == WorkspaceSection.SUPPORT) {
+                        scope.launch { drawerState.close() }
+                        showSupportDialog = true
+                    } else {
+                        section = nextSection
+                        activeFolderId = folderId
+                        scope.launch { drawerState.close() }
+                    }
+                },
+                onCreateFolder = {
+                    scope.launch { drawerState.close() }
+                    showNewFolderDialog = true
                 },
             )
-        }
-        return
-    }
-
-    val currentUser = user
-    if (currentUser == null) {
-        Box(
-            modifier = Modifier.fillMaxSize().background(PaperColors.White),
-            contentAlignment = Alignment.Center,
-        ) {
-            PastelPill(
-                text = "Loading @itsalok.in...",
-                backgroundColor = PaperColors.Linen,
-                textColor = PaperColors.InkCharcoal,
-            )
-        }
-        return
-    }
-
-    val daysLeft = ((currentUser.expiresAt - System.currentTimeMillis() / 1000L) / 86400L).coerceAtLeast(0).toInt().coerceAtLeast(1)
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PaperColors.White)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+        },
     ) {
-        PaperGlowBackground(centerYRatio = 0.14f)
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .background(WorkspaceColors.White)
+                .systemBarsPadding(),
         ) {
-            // Minimal Stationery Top User Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    PastelAvatar(name = currentUser.fullName, seed = currentUser.email, size = 44.dp)
-                    Column {
-                        Text(
-                            text = currentUser.fullName,
-                            fontFamily = PlusJakartaFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = PaperColors.InkCharcoal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = currentUser.email,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = PaperColors.Slate,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable {
-                                copyToClipboard(currentUser.email, "Copied to clipboard")
-                            },
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PastelPill(
-                        text = "${daysLeft}d active",
-                        backgroundColor = PaperColors.PastelMint,
-                        textColor = PaperColors.MintInk,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(PaperColors.SecondaryBtn)
-                            .border(1.dp, PaperColors.Hairline, CircleShape)
-                            .clickable {
-                                copyToClipboard(currentUser.email, "Copied to clipboard")
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.ContentCopy,
-                            contentDescription = "Copy Email",
-                            tint = PaperColors.InkCharcoal,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Box(modifier = Modifier.weight(1f).padding(bottom = if (selectedEmail == null) 74.dp else 0.dp)) {
-                val detail = selectedEmail
-                if (detail != null) {
-                    EmailDetailScreen(
-                        email = detail,
-                        onBack = { selectedEmail = null },
-                        onCopyOtp = { code -> copyToClipboard(code, "Copied OTP $code") },
-                        onToggleStar = {
+            when (section) {
+                WorkspaceSection.AI_FEATURES -> {
+                    val priorityList = remember(emails) { emails.filter { it.isImportant || !it.otpCode.isNullOrBlank() } }
+                    AiFeaturesScreen(
+                        otps = otps,
+                        priorityEmails = priorityList,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onCopyOtp = { code -> copyToClipboard(code, "OTP $code copied!") },
+                        onDeleteOtp = { id ->
                             scope.launch {
-                                val next = !detail.isStarred
-                                runCatching { apiClient.patchEmail(detail.id, isStarred = next) }.onSuccess {
-                                    selectedEmail = detail.copy(isStarred = next)
-                                    emails = emails.map { if (it.id == detail.id) it.copy(isStarred = next) else it }
+                                runCatching { apiClient.deleteOtp(id) }
+                                otps = otps.filterNot { it.id == id }
+                            }
+                        },
+                        onOpenEmail = { emailId ->
+                            scope.launch { runCatching { apiClient.getEmail(emailId).email }.onSuccess { selectedEmail = it } }
+                        },
+                    )
+                }
+
+                WorkspaceSection.CALENDAR -> {
+                    CalendarScreen(
+                        events = events,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onCreateEvent = { title, desc, start, end, loc ->
+                            scope.launch {
+                                runCatching { apiClient.createEvent(title, desc, start, end, loc) }.onSuccess { res ->
+                                    events = (events + res.event).sortedBy { it.startAt }
+                                    Toast.makeText(context, "Event created", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
-                        onDelete = {
+                        onDeleteEvent = { id ->
                             scope.launch {
-                                runCatching { apiClient.deleteEmail(detail.id) }.onSuccess {
-                                    db.mailDao().deleteEmail(detail.id)
-                                    emails = emails.filterNot { it.id == detail.id }
-                                    selectedEmail = null
-                                }
+                                runCatching { apiClient.deleteEvent(id) }
+                                events = events.filterNot { it.id == id }
                             }
                         },
                     )
-                } else {
-                    when (selectedTab) {
-                        MainTab.INBOX -> InboxScreen(
-                            emails = emails,
-                            userEmail = currentUser.email,
-                            loading = loading,
-                            filter = filter,
-                            searchQuery = searchQuery,
-                            onFilterChange = { filter = it },
-                            onSearchChange = { searchQuery = it },
-                            onRefresh = { scope.launch { refreshAll() } },
-                            onOpenEmail = { id ->
-                                scope.launch {
-                                    runCatching { apiClient.getEmail(id) }.onSuccess { res ->
-                                        selectedEmail = res.email
-                                        emails = emails.map { if (it.id == id) it.copy(isRead = true) else it }
-                                    }
-                                }
-                            },
-                            onCopyOtp = { code -> copyToClipboard(code, "Copied OTP $code") },
-                            onCopyAddress = { copyToClipboard(currentUser.email, "Copied to clipboard") },
-                            onToggleStar = { email ->
-                                scope.launch {
-                                    val next = !email.isStarred
-                                    runCatching { apiClient.patchEmail(email.id, isStarred = next) }.onSuccess {
-                                        emails = emails.map { if (it.id == email.id) it.copy(isStarred = next) else it }
-                                    }
-                                }
-                            },
-                            onToggleRead = { email ->
-                                scope.launch {
-                                    val next = !email.isRead
-                                    runCatching { apiClient.patchEmail(email.id, isRead = next) }.onSuccess {
-                                        emails = emails.map { if (it.id == email.id) it.copy(isRead = next) else it }
-                                    }
-                                }
-                            },
-                            onDeleteEmail = { id ->
-                                scope.launch {
-                                    runCatching { apiClient.deleteEmail(id) }.onSuccess {
-                                        db.mailDao().deleteEmail(id)
-                                        emails = emails.filterNot { it.id == id }
-                                    }
-                                }
-                            },
-                        )
+                }
 
-                        MainTab.OTPS -> OtpVaultScreen(
-                            otps = otps,
-                            onCopyOtp = { code -> copyToClipboard(code, "Copied OTP $code") },
-                            onOpenEmail = { emailId ->
-                                scope.launch {
-                                    runCatching { apiClient.getEmail(emailId) }.onSuccess { res ->
-                                        selectedEmail = res.email
-                                    }
+                WorkspaceSection.TASKS -> {
+                    TasksScreen(
+                        tasks = tasks,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onCreateTask = { title, due ->
+                            scope.launch {
+                                runCatching { apiClient.createTask(title, dueDate = due) }.onSuccess { res ->
+                                    tasks = listOf(res.task) + tasks
                                 }
-                            },
-                            onDeleteOtp = { id ->
-                                scope.launch {
-                                    runCatching { apiClient.deleteOtp(id) }.onSuccess {
-                                        db.mailDao().deleteOtp(id)
-                                        otps = otps.filterNot { it.id == id }
-                                    }
+                            }
+                        },
+                        onToggleTask = { t ->
+                            scope.launch {
+                                runCatching { apiClient.patchTask(t.id, !t.isCompleted) }.onSuccess { res ->
+                                    tasks = tasks.map { if (it.id == t.id) res.task else it }
                                 }
-                            },
-                        )
+                            }
+                        },
+                        onDeleteTask = { id ->
+                            scope.launch {
+                                runCatching { apiClient.deleteTask(id) }
+                                tasks = tasks.filterNot { it.id == id }
+                            }
+                        },
+                    )
+                }
 
-                        MainTab.STATUS -> StatusScreen(
-                            user = currentUser,
-                            stats = stats,
-                            activityDays = activityDays,
-                            onHeartbeat = {
-                                val res = apiClient.heartbeat()
-                                prefs.saveUser(res.user)
-                                user = res.user
-                                activityDays = res.activityDays
-                                Toast.makeText(context, "7-Day timer reset", Toast.LENGTH_SHORT).show()
-                            },
-                            onTestNotification = {
-                                val res = apiClient.testPush()
+                WorkspaceSection.SETTINGS -> {
+                    SettingsScreen(
+                        activeAccount = currentAccount,
+                        accounts = accounts,
+                        storage = storage,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onSwitchAccount = { uid ->
+                            prefs.switchAccount(uid)
+                            activeAccount = prefs.activeAccount
+                            Toast.makeText(context, "Switched account", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddAccount = { showAddAccount = true },
+                        onCopyEmail = { emailAddr -> copyToClipboard(emailAddr, "Copied $emailAddr") },
+                        onShowQr = { showQrDialog = true },
+                        onTestPush = {
+                            scope.launch {
+                                val res = runCatching { apiClient.testPush() }.getOrNull()
+                                val sample = res?.sampleOtp ?: "482910"
                                 NotificationHelper.showMailNotification(
                                     context = context,
-                                    emailId = "test-otp-notif",
-                                    senderName = "My Mail Alert",
-                                    subject = "Tap Copy OTP right from notification shade!",
-                                    otpCode = res.sampleOtp,
+                                    emailId = "test-${System.currentTimeMillis()}",
+                                    senderName = "My Mail Security",
+                                    subject = "Your test verification code is $sample",
+                                    otpCode = sample,
                                 )
-                            },
-                            onDeleteAccount = {
-                                apiClient.deleteAccount()
-                                prefs.clearSession()
-                                db.mailDao().clearEmails()
-                                db.mailDao().clearOtps()
-                                token = null
-                                user = null
-                            },
-                            onLogout = {
+                                Toast.makeText(context, "Test notification triggered", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDeleteAccount = {
+                            scope.launch {
+                                runCatching { apiClient.deleteAccount() }
+                                accounts = prefs.removeAccount(currentAccount.user.id)
+                                activeAccount = prefs.activeAccount
+                                section = WorkspaceSection.INBOX
+                                Toast.makeText(context, "Mailbox deleted & handle released", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                }
+
+                else -> {
+                    val activeFolder = folders.firstOrNull { it.id == activeFolderId }
+                    InboxScreen(
+                        user = currentAccount.user,
+                        section = section,
+                        activeFolder = activeFolder,
+                        emails = emails,
+                        unreadCount = unreadCount,
+                        otpCount = otpCount,
+                        filter = filter,
+                        sort = sort,
+                        searchQuery = searchQuery,
+                        isRefreshing = refreshing,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onFilterChange = { filter = it },
+                        onSortToggle = { sort = if (sort == "newest") "oldest" else "newest" },
+                        onSearchChange = { searchQuery = it },
+                        onRefresh = { scope.launch { loadWorkspace() } },
+                        onOpenEmail = { summary ->
+                            if (summary.folder == "drafts") {
+                                composeInitial = ComposeInitialData(
+                                    to = summary.toAddresses ?: "",
+                                    cc = summary.ccAddresses ?: "",
+                                    subject = summary.subject,
+                                    body = summary.snippet,
+                                    draftId = summary.id,
+                                )
+                            } else {
                                 scope.launch {
-                                    apiClient.logout()
-                                    prefs.clearSession()
-                                    db.mailDao().clearEmails()
-                                    db.mailDao().clearOtps()
-                                    token = null
-                                    user = null
+                                    runCatching { apiClient.getEmail(summary.id).email }.onSuccess { d ->
+                                        selectedEmail = d
+                                        emails = emails.map { if (it.id == d.id) it.copy(isRead = true) else it }
+                                    }
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                        onCopyOtp = { code -> copyToClipboard(code, "OTP $code copied!") },
+                        onOpenCompose = { composeInitial = ComposeInitialData() },
+                        onOpenAiFeatures = { section = WorkspaceSection.AI_FEATURES },
+                        onSwitchAccountMenu = { scope.launch { drawerState.open() } },
+                    )
                 }
             }
         }
+    }
 
-        if (selectedEmail == null) {
-            PaperBottomBar(
-                selectedTab = selectedTab,
-                onSelect = {
-                    selectedEmail = null
-                    selectedTab = it
-                },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+    if (showQrDialog) {
+        val qrBitmap = remember(currentAccount.user.email) {
+            generateQrBitmap("mailto:${currentAccount.user.email}", 512)
         }
+        AlertDialog(
+            onDismissRequest = { showQrDialog = false },
+            containerColor = WorkspaceColors.White,
+            title = { Text("Share Mailbox QR", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    if (qrBitmap != null) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "Email QR",
+                            modifier = Modifier
+                                .size(200.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, WorkspaceColors.BorderSubtle, RoundedCornerShape(14.dp))
+                                .padding(8.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(currentAccount.user.email, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = WorkspaceColors.InkDark)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        copyToClipboard(currentAccount.user.email, "Copied ${currentAccount.user.email}")
+                        showQrDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = WorkspaceColors.BlueMid),
+                ) {
+                    Text("Copy Email", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQrDialog = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showNewFolderDialog) {
+        var folderName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showNewFolderDialog = false },
+            containerColor = WorkspaceColors.White,
+            title = { Text("Create Folder", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (folderName.isNotBlank()) {
+                            scope.launch {
+                                runCatching { apiClient.createFolder(folderName.trim()) }.onSuccess { res ->
+                                    folders = folders + res.folder
+                                    showNewFolderDialog = false
+                                }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = WorkspaceColors.BlueMid),
+                ) {
+                    Text("Create", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showSupportDialog) {
+        AlertDialog(
+            onDismissRequest = { showSupportDialog = false },
+            containerColor = WorkspaceColors.White,
+            title = { Text("My Mail Help", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "My Mail provides free @itsalok.in mailboxes with real-time OTP alerts, internal instant delivery, folders, tasks, calendar, and Web + Android sync.\n\nWebsite: https://mail.itsalok.in",
+                    fontSize = 13.sp,
+                    color = WorkspaceColors.SlateGray,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSupportDialog = false }) { Text("Got it") }
+            },
+        )
     }
 }
+
+private fun generateQrBitmap(content: String, size: Int): Bitmap? = runCatching {
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+    for (x in 0 until size) {
+        for (y in 0 until size) {
+            bmp.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        }
+    }
+    bmp
+}.getOrNull()

@@ -1,11 +1,12 @@
 import type { Env, UserRow } from '../types';
-import { hashPassword, signJwt, verifyPassword } from '../lib/crypto';
+import { hashPassword, signJwt, verifyJwt, verifyPassword } from '../lib/crypto';
 import { errorResponse, jsonResponse, normalizeUsername, validateUsername } from '../lib/validation';
 import {
   currentDayKey,
   getInactivityTtl,
   isUserExpired,
   purgeUserAccount,
+  seedDefaultFolders,
   toPublicUser,
   touchUserActivity,
 } from '../lib/activity';
@@ -130,6 +131,8 @@ export async function handleAuthRoutes(
         dayKey,
       ),
     ]);
+
+    await seedDefaultFolders(env.DB, userId, now);
 
     const token = await signJwt(
       { sub: userId, jti: sessionId, email },
@@ -260,7 +263,7 @@ export async function handleAuthRoutes(
 
     const now = Math.floor(Date.now() / 1000);
     const [unreadRow, activeOtpRow, daysResult] = await Promise.all([
-      env.DB.prepare('SELECT COUNT(*) AS cnt FROM emails WHERE user_id = ? AND is_read = 0')
+      env.DB.prepare("SELECT COUNT(*) AS cnt FROM emails WHERE user_id = ? AND folder = 'inbox' AND is_read = 0")
         .bind(auth.user.id)
         .first<{ cnt: number }>(),
       env.DB.prepare('SELECT COUNT(*) AS cnt FROM otps WHERE user_id = ? AND expires_at > ?')
@@ -317,6 +320,52 @@ export async function handleAuthRoutes(
       request,
       env,
     );
+  }
+
+  // POST /api/v1/auth/batch-heartbeat (silently keeps all saved device accounts active)
+  if (method === 'POST' && path === '/api/v1/auth/batch-heartbeat') {
+    let body: { tokens?: string[] };
+    try {
+      body = await request.json();
+    } catch {
+      return errorResponse('Invalid JSON payload.', 400, request, env);
+    }
+
+    const tokens = Array.isArray(body.tokens) ? body.tokens.slice(0, 12) : [];
+    const now = Math.floor(Date.now() / 1000);
+    let refreshedCount = 0;
+    const expiredEmails: string[] = [];
+
+    for (const rawToken of tokens) {
+      if (typeof rawToken !== 'string' || !rawToken.trim()) continue;
+      const payload = await verifyJwt(rawToken.trim(), env.JWT_SECRET);
+      if (!payload) continue;
+
+      const session = await env.DB.prepare(
+        'SELECT id, expires_at FROM sessions WHERE id = ? AND user_id = ?',
+      )
+        .bind(payload.jti, payload.sub)
+        .first<{ id: string; expires_at: number }>();
+      if (!session || session.expires_at <= now) continue;
+
+      const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?')
+        .bind(payload.sub)
+        .first<UserRow>();
+      if (!user) continue;
+
+      if (await isUserExpired(user, env, now)) {
+        await purgeUserAccount(env.DB, user.id);
+        expiredEmails.push(user.email);
+        continue;
+      }
+
+      if (now - user.last_active_at >= 300) {
+        await touchUserActivity(env.DB, user.id, now);
+      }
+      refreshedCount++;
+    }
+
+    return jsonResponse({ ok: true, refreshedCount, expiredEmails }, 200, request, env);
   }
 
   // DELETE /api/v1/auth/account
